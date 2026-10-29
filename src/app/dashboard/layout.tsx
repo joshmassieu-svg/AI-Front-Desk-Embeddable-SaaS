@@ -130,7 +130,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex overflow-hidden font-sans">
+    <div className="h-screen h-dvh bg-slate-50 text-slate-900 flex overflow-hidden font-sans">
       {/* Mobile sidebar backdrop */}
       {showMobileSidebar && (
         <div
@@ -141,11 +141,11 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
       {/* Sidebar Navigation */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-72 sm:w-64 bg-white border-r border-slate-200/90 flex flex-col justify-between shrink-0 shadow-lg transition-transform duration-200 ease-out lg:static lg:z-30 lg:shadow-sm lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-72 sm:w-64 bg-white border-r border-slate-200/90 flex flex-col justify-between shrink-0 shadow-lg transition-transform duration-200 ease-out lg:sticky lg:top-0 lg:h-full lg:z-30 lg:shadow-sm lg:translate-x-0 ${
           showMobileSidebar ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div>
+        <div className="flex flex-col min-h-0 flex-1">
           {/* Logo & Platform Title */}
           <div className="h-16 px-5 border-b border-slate-100 flex items-center justify-between">
             <Link href="/" className="flex items-center gap-2.5">
@@ -219,7 +219,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
           </div>
 
           {/* Navigation Links */}
-          <nav className="p-3 space-y-1 overflow-y-auto max-h-[calc(100vh-230px)]">
+          <nav className="p-3 space-y-1 overflow-y-auto flex-1 min-h-0">
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = pathname === item.href;
