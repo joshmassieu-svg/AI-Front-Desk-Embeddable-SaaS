@@ -519,10 +519,19 @@ function WidgetFrameContent() {
         .powered-by {
           font-size: 11px;
           color: #94a3b8;
-          display: flex;
+          display: inline-flex;
           align-items: center;
           justify-content: center;
           gap: 4px;
+          text-decoration: none;
+          cursor: pointer;
+          transition: color 0.15s ease;
+        }
+        .powered-by:hover {
+          color: #475569;
+        }
+        .powered-by:hover strong {
+          text-decoration: underline;
         }
 
         /* BOTTOM INPUT DOCK */
@@ -723,9 +732,14 @@ function WidgetFrameContent() {
 
           <div className="chat-footer">
             {/* BUG-18 fixed: show product brand, not the customer's own site name */}
-            <div className="powered-by">
-              Powered by <strong>Tanptal</strong>
-            </div>
+            <a
+              href="https://flowdexx.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="powered-by"
+            >
+              Powered by <strong>Flowdexx</strong>
+            </a>
           </div>
         </div>
 
