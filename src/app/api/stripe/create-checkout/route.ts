@@ -37,11 +37,18 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { planId, billingCycle, endorselyReferral } = body as {
+    const { planId, billingCycle, endorselyReferral, redditClickId, redditUuid } = body as {
       planId: 'starter' | 'growth' | 'pro';
       billingCycle: 'monthly' | 'annual';
       endorselyReferral?: string | null;
+      redditClickId?: string | null;
+      redditUuid?: string | null;
     };
+
+    const resolvedRedditClickId = (redditClickId || req.cookies.get('rdt_cid')?.value || '').trim().slice(0, 450);
+    const resolvedRedditUuid = (redditUuid || req.cookies.get('_rdt_uuid')?.value || '').trim().slice(0, 450);
+    const forwardedIp = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || req.headers.get('x-real-ip')?.trim() || '';
+    const userAgent = (req.headers.get('user-agent') || '').trim().slice(0, 450);
 
     if (!planId || !billingCycle) {
       return NextResponse.json({ error: 'planId and billingCycle are required' }, { status: 400 });
@@ -82,6 +89,10 @@ export async function POST(req: NextRequest) {
         planId,
         billingCycle,
         ...(endorselyReferral ? { endorsely_referral: endorselyReferral } : {}),
+        ...(resolvedRedditClickId ? { reddit_click_id: resolvedRedditClickId } : {}),
+        ...(resolvedRedditUuid ? { reddit_uuid: resolvedRedditUuid } : {}),
+        ...(forwardedIp ? { reddit_ip: forwardedIp } : {}),
+        ...(userAgent ? { reddit_ua: userAgent } : {}),
       },
       subscription_data: {
         metadata: {

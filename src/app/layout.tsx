@@ -50,6 +50,13 @@ export default function RootLayout({
             })(window, document, "clarity", "script", "yvcf3cspl2");
           `}
         </Script>
+        <Script id="reddit-pixel" strategy="afterInteractive">
+          {`
+            !function(w,d){if(!w.rdt){var p=w.rdt=function(){p.sendEvent?p.sendEvent.apply(p,arguments):p.callQueue.push(arguments)};p.callQueue=[];var t=d.createElement("script");t.src="https://www.redditstatic.com/ads/pixel.js",t.async=!0;var s=d.getElementsByTagName("script")[0];s.parentNode.insertBefore(t,s)}}(window,document);
+            rdt('init', 'a2_jj29lia5773v');
+            rdt('track', 'PageVisit');
+          `}
+        </Script>
       </head>
       <body className="bg-[#FAF8F5] text-stone-900 min-h-screen antialiased selection:bg-rose-100 selection:text-rose-950">
         <Providers>{children}</Providers>

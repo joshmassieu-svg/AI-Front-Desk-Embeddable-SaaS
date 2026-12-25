@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { CreditCard, Check, Zap, Star, ShieldCheck, ExternalLink, Loader2, Sparkles } from 'lucide-react';
 import { useWebsite } from '@/context/website-context';
+import { getRedditAttribution, fireRedditPixelEvent } from '@/lib/reddit-client';
 
 type PlanId = 'free' | 'starter' | 'growth' | 'pro';
 
@@ -131,6 +132,18 @@ export default function BillingPage() {
   // Show toast based on URL params from Stripe redirect
   useEffect(() => {
     if (searchParams.get('success') === '1') {
+      const sessionId = searchParams.get('session_id');
+      if (sessionId) {
+        const dedupKey = `rdt_purchase_${sessionId}`;
+        try {
+          if (!sessionStorage.getItem(dedupKey)) {
+            sessionStorage.setItem(dedupKey, '1');
+            fireRedditPixelEvent('Purchase', { conversionId: sessionId });
+          }
+        } catch {
+          fireRedditPixelEvent('Purchase', { conversionId: sessionId });
+        }
+      }
       setToast({ message: '🎉 Payment successful! Your plan has been upgraded.', type: 'success' });
       router.replace('/dashboard/billing');
     } else if (searchParams.get('canceled') === '1') {
@@ -220,11 +233,18 @@ export default function BillingPage() {
       const endorselyReferral = typeof window !== 'undefined'
         ? (window as any).endorsely_referral ?? null
         : null;
+      const redditAttr = getRedditAttribution();
 
       const res = await fetch('/api/stripe/create-checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ planId, billingCycle, endorselyReferral }),
+        body: JSON.stringify({
+          planId,
+          billingCycle,
+          endorselyReferral,
+          redditClickId: redditAttr.clickId,
+          redditUuid: redditAttr.uuid,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to create checkout session');

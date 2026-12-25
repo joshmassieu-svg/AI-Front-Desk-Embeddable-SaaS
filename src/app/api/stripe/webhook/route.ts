@@ -4,6 +4,7 @@ import { firebaseDb } from '@/lib/firebase-admin';
 import Stripe from 'stripe';
 import { firebaseAuth } from '@/lib/firebase-admin';
 import { syncHubSpotContact } from '@/lib/hubspot';
+import { sendRedditConversionEvent } from '@/lib/reddit-capi';
 
 /**
  * Push plan/billing info to HubSpot. Never throws — CRM trouble must not
@@ -33,6 +34,61 @@ async function pushBillingToHubSpot(
     });
   } catch (err) {
     console.warn('[stripe/webhook] HubSpot push failed (non-fatal):', err);
+  }
+}
+
+/**
+ * Send paid checkout purchase to Reddit Conversions API. Never throws —
+ * tracking errors must never cause Stripe to retry the webhook.
+ */
+async function pushPurchaseToReddit(
+  session: Stripe.Checkout.Session,
+  workplaceId: string
+) {
+  try {
+    let email: string | null | undefined =
+      session.customer_details?.email || session.customer_email || null;
+    const uid = session.metadata?.uid;
+
+    if (!email && uid && firebaseAuth) {
+      try {
+        email = (await firebaseAuth.getUser(uid)).email || null;
+      } catch { /* ignore */ }
+    }
+    if (!email && firebaseDb && workplaceId) {
+      const wp = (await firebaseDb.doc(`workplaces/${workplaceId}`).get()).data();
+      if (wp?.userId && firebaseAuth) {
+        try {
+          email = (await firebaseAuth.getUser(wp.userId)).email || null;
+        } catch { /* ignore */ }
+      }
+    }
+
+    const amountTotal = typeof session.amount_total === 'number' ? session.amount_total / 100 : undefined;
+    const currency = (session.currency || 'usd').toUpperCase();
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://app.flowdexx.com';
+
+    await sendRedditConversionEvent({
+      trackingType: 'PURCHASE',
+      conversionId: session.id,
+      eventSourceUrl: `${appUrl}/dashboard/billing`,
+      clickId: session.metadata?.reddit_click_id || undefined,
+      user: {
+        email,
+        externalId: uid || workplaceId,
+        uuid: session.metadata?.reddit_uuid || undefined,
+        ipAddress: session.metadata?.reddit_ip || undefined,
+        userAgent: session.metadata?.reddit_ua || undefined,
+      },
+      metadata: {
+        value: amountTotal,
+        currency,
+        itemCount: 1,
+        orderId: session.id,
+      },
+    });
+  } catch (err) {
+    console.warn('[stripe/webhook] Reddit CAPI push failed (non-fatal):', err);
   }
 }
 
@@ -145,6 +201,8 @@ export async function POST(req: NextRequest) {
           const sub = await stripe.subscriptions.retrieve(session.subscription as string);
           await updateWorkplaceFromSubscription(workplaceId, sub, customerId);
         }
+
+        await pushPurchaseToReddit(session, workplaceId);
         break;
       }
 

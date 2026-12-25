@@ -14,6 +14,7 @@ import {
   getAdditionalUserInfo,
 } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
+import { trackRedditSignUp } from '@/lib/reddit-client';
 
 interface AuthContextType {
   user: User | null;
@@ -112,6 +113,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const cred = await createUserWithEmailAndPassword(auth, email, pass);
     await syncSessionCookie(cred.user);
     void notifyHubSpot(cred.user, 'signup');
+    void trackRedditSignUp(cred.user);
     return cred;
   };
 
@@ -122,6 +124,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Only a first-time Google login counts as a new sign-up.
     if (getAdditionalUserInfo(cred)?.isNewUser) {
       void notifyHubSpot(cred.user, 'signup');
+      void trackRedditSignUp(cred.user);
     }
     return cred;
   };
