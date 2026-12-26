@@ -35,15 +35,31 @@ export async function POST(req: NextRequest) {
 
     const clientId = `fx_client_${randomUUID().replace(/-/g, '').slice(0, 20)}`;
     const issuedAt = Math.floor(Date.now() / 1000);
+    const requestedAuthMethod =
+      body.token_endpoint_auth_method === 'client_secret_post' ||
+      body.token_endpoint_auth_method === 'client_secret_basic' ||
+      body.token_endpoint_auth_method === 'none'
+        ? body.token_endpoint_auth_method
+        : 'none';
+    const needsSecret = requestedAuthMethod !== 'none';
+    const clientSecret = needsSecret
+      ? `fx_sec_${randomUUID().replace(/-/g, '')}`
+      : undefined;
 
-    const record = {
+    const record: Record<string, any> = {
       client_id: clientId,
+      ...(clientSecret ? { client_secret: clientSecret, client_secret_expires_at: 0 } : {}),
       client_id_issued_at: issuedAt,
       client_name: clientName,
       redirect_uris: redirectUris,
-      grant_types: ['authorization_code', 'refresh_token'],
-      response_types: ['code'],
-      token_endpoint_auth_method: 'none',
+      grant_types: Array.isArray(body.grant_types) && body.grant_types.length > 0
+        ? body.grant_types
+        : ['authorization_code', 'refresh_token'],
+      response_types: Array.isArray(body.response_types) && body.response_types.length > 0
+        ? body.response_types
+        : ['code'],
+      token_endpoint_auth_method: requestedAuthMethod,
+      ...(typeof body.scope === 'string' && body.scope.trim() ? { scope: body.scope.trim() } : {}),
     };
 
     // Best-effort save to Firestore for auditing/inspection

@@ -33,6 +33,7 @@ function AuthorizeContent() {
   const codeChallenge = searchParams.get('code_challenge') || '';
   const codeChallengeMethod = searchParams.get('code_challenge_method') || 'S256';
   const scope = searchParams.get('scope') || 'flowdexx:read flowdexx:write';
+  const resource = searchParams.get('resource') || '';
 
   const [websites, setWebsites] = useState<WebsiteConfig[]>([]);
   const [selectedSiteId, setSelectedSiteId] = useState<string>('');
@@ -133,6 +134,7 @@ function AuthorizeContent() {
           codeChallenge,
           codeChallengeMethod,
           scope,
+          resource,
         }),
       });
       const data = await res.json();

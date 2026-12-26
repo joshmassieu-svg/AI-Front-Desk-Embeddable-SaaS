@@ -30,7 +30,7 @@ const EXAMPLE_PROMPTS = [
 
 export default function ChatGPTPluginPage() {
   const { currentSite, currentSiteId } = useWebsite();
-  const [origin, setOrigin] = useState('https://demo.flowdexx.com');
+  const [origin, setOrigin] = useState('https://app.flowdexx.com');
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
 

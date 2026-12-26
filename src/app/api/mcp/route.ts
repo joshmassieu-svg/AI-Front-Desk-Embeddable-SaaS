@@ -59,7 +59,7 @@ function unauthorizedResponse(req: NextRequest) {
       status: 401,
       headers: {
         ...CORS_HEADERS,
-        'WWW-Authenticate': `Bearer realm="flowdexx", resource_metadata="${resourceMetadataUrl}"`,
+        'WWW-Authenticate': `Bearer realm="flowdexx", resource_metadata="${resourceMetadataUrl}", scope="flowdexx:read flowdexx:write"`,
       },
     }
   );
@@ -189,7 +189,18 @@ export async function OPTIONS() {
 
 export async function GET(req: NextRequest) {
   const accept = req.headers.get('accept') || '';
-  // Streamable HTTP spec: return 405 if client asks for standalone SSE stream we don't keep open
+  const auth = await authenticatePluginRequest(req);
+
+  // If an MCP client probes GET /api/mcp without auth (e.g. Streamable HTTP SSE probe
+  // or OAuth discovery check), return 401 with WWW-Authenticate so ChatGPT immediately
+  // discovers our OAuth metadata and launches the login screen.
+  // Keep a friendly 200 JSON status when a human opens the URL directly in a browser.
+  const isBrowserNavigation = accept.includes('text/html');
+  if (!auth && !isBrowserNavigation) {
+    return unauthorizedResponse(req);
+  }
+
+  // Streamable HTTP spec: return 405 if authenticated client asks for a standalone SSE stream
   if (accept.includes('text/event-stream')) {
     return new NextResponse(null, {
       status: 405,

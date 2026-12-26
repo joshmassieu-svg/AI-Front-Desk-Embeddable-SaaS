@@ -26,6 +26,7 @@ export async function POST(req: NextRequest) {
       codeChallenge,
       codeChallengeMethod,
       scope,
+      resource,
     } = body || {};
 
     if (!idToken || typeof idToken !== 'string') {
@@ -70,6 +71,7 @@ export async function POST(req: NextRequest) {
       codeChallengeMethod:
         typeof codeChallengeMethod === 'string' ? codeChallengeMethod : undefined,
       scope: typeof scope === 'string' && scope ? scope : 'flowdexx:read flowdexx:write',
+      resource: typeof resource === 'string' && resource ? resource : `${origin}/api/mcp`,
     });
 
     const target = new URL(redirectUri);

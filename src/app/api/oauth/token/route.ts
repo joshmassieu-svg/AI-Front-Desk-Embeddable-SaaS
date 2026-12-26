@@ -89,6 +89,7 @@ export async function POST(req: NextRequest) {
         websiteId: payload.websiteId,
         clientId: payload.clientId,
         scope: payload.scope,
+        resource: body.resource || payload.resource,
       });
 
       return NextResponse.json(tokens, {
@@ -124,6 +125,7 @@ export async function POST(req: NextRequest) {
         websiteId: payload.websiteId,
         clientId: payload.clientId,
         scope: payload.scope,
+        resource: body.resource || payload.resource,
       });
 
       return NextResponse.json(tokens, {

@@ -169,6 +169,7 @@ export interface AuthCodePayload {
   codeChallenge?: string;
   codeChallengeMethod?: string;
   scope: string;
+  resource?: string;
   jti: string;
 }
 
@@ -185,6 +186,7 @@ export interface RefreshTokenPayload {
   websiteId: string;
   clientId: string;
   scope: string;
+  resource?: string;
 }
 
 // Lightweight in-memory replay protection for single-use auth codes
@@ -199,6 +201,7 @@ export async function signAuthorizationCode(params: {
   codeChallenge?: string;
   codeChallengeMethod?: string;
   scope?: string;
+  resource?: string;
 }): Promise<string> {
   const jti = randomUUID();
   return new SignJWT({
@@ -209,6 +212,7 @@ export async function signAuthorizationCode(params: {
     codeChallenge: params.codeChallenge || '',
     codeChallengeMethod: params.codeChallengeMethod || '',
     scope: params.scope || 'flowdexx:read flowdexx:write',
+    resource: params.resource || `${params.issuer}/api/mcp`,
   })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuer(params.issuer)
@@ -244,6 +248,7 @@ export async function verifyAuthorizationCode(
         ? String(payload.codeChallengeMethod)
         : undefined,
       scope: String(payload.scope || 'flowdexx:read flowdexx:write'),
+      resource: payload.resource ? String(payload.resource) : undefined,
       jti,
     };
   } catch {
@@ -268,6 +273,7 @@ export async function issueTokenPair(params: {
   websiteId: string;
   clientId: string;
   scope?: string;
+  resource?: string;
 }): Promise<{
   access_token: string;
   refresh_token: string;
@@ -276,6 +282,7 @@ export async function issueTokenPair(params: {
   scope: string;
 }> {
   const scope = params.scope || 'flowdexx:read flowdexx:write';
+  const audience = params.resource || `${params.issuer}/api/mcp`;
   const expiresInSeconds = 60 * 60 * 24 * 7; // 7 days
 
   const access_token = await new SignJWT({
@@ -285,6 +292,7 @@ export async function issueTokenPair(params: {
   })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuer(params.issuer)
+    .setAudience(audience)
     .setSubject(params.uid)
     .setIssuedAt()
     .setExpirationTime(`${expiresInSeconds}s`)
@@ -295,6 +303,7 @@ export async function issueTokenPair(params: {
     websiteId: params.websiteId,
     clientId: params.clientId,
     scope,
+    resource: audience,
   })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuer(params.issuer)
@@ -324,6 +333,7 @@ export async function verifyRefreshToken(
       websiteId: String(payload.websiteId || ''),
       clientId: String(payload.clientId || ''),
       scope: String(payload.scope || 'flowdexx:read flowdexx:write'),
+      resource: payload.resource ? String(payload.resource) : undefined,
     };
   } catch {
     return null;
