@@ -31,6 +31,7 @@ const EXAMPLE_PROMPTS = [
 export default function ChatGPTPluginPage() {
   const { currentSite, currentSiteId } = useWebsite();
   const [origin, setOrigin] = useState('https://app.flowdexx.com');
+  const [activeApp, setActiveApp] = useState<'claude' | 'chatgpt'>('claude');
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
@@ -97,14 +98,14 @@ export default function ChatGPTPluginPage() {
       <div className="border-b border-slate-200 pb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-brand-600" /> ChatGPT Plugin
+            <Sparkles className="w-5 h-5 text-brand-600" /> Claude &amp; ChatGPT Connector
           </h2>
           <p className="text-slate-500 text-xs mt-1">
             Connect{' '}
             <span className="text-brand-600 font-semibold">
               {currentSite?.name || currentSiteId}
             </span>{' '}
-            directly inside ChatGPT so you can check leads, read chats, train your bot, and update settings by chatting.
+            directly inside Claude.ai or ChatGPT so you can check leads, read chats, train your bot, and update settings by chatting.
           </p>
         </div>
         <span className="inline-flex items-center gap-1.5 self-start sm:self-auto px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -114,12 +115,36 @@ export default function ChatGPTPluginPage() {
 
       {/* Step-by-step connection card */}
       <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-6">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
           <div>
-            <h3 className="text-sm font-bold text-slate-900">Your ChatGPT Plugin Link</h3>
+            <h3 className="text-sm font-bold text-slate-900">Your Connector Link</h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Copy this link and paste it into ChatGPT — no coding required.
+              One link works for both Claude.ai and ChatGPT — no coding required.
             </p>
+          </div>
+          <div className="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() => setActiveApp('claude')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                activeApp === 'claude'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              Claude.ai
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveApp('chatgpt')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                activeApp === 'chatgpt'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              ChatGPT
+            </button>
           </div>
         </div>
 
@@ -136,44 +161,78 @@ export default function ChatGPTPluginPage() {
               </>
             ) : (
               <>
-                <Copy className="w-4 h-4" /> Copy Plugin Link
+                <Copy className="w-4 h-4" /> Copy Connector Link
               </>
             )}
           </button>
         </div>
 
         {/* Simple 3-step guide */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="p-4 rounded-xl bg-slate-50/70 border border-slate-200/80 space-y-1.5">
-            <div className="w-6 h-6 rounded-full bg-brand-600 text-white text-xs font-bold flex items-center justify-center">
-              1
+        {activeApp === 'claude' ? (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="p-4 rounded-xl bg-slate-50/70 border border-slate-200/80 space-y-1.5">
+              <div className="w-6 h-6 rounded-full bg-brand-600 text-white text-xs font-bold flex items-center justify-center">
+                1
+              </div>
+              <div className="text-xs font-bold text-slate-900 pt-1">Open Claude.ai Connectors</div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Go to <strong>claude.ai → Settings → Connectors</strong> and click <strong>Add custom connector</strong>.
+              </p>
             </div>
-            <div className="text-xs font-bold text-slate-900 pt-1">Open ChatGPT Settings</div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              In ChatGPT, go to <strong>Settings → Apps &amp; Connectors</strong> and click <strong>Create / Add Connector</strong>.
-            </p>
-          </div>
 
-          <div className="p-4 rounded-xl bg-slate-50/70 border border-slate-200/80 space-y-1.5">
-            <div className="w-6 h-6 rounded-full bg-brand-600 text-white text-xs font-bold flex items-center justify-center">
-              2
+            <div className="p-4 rounded-xl bg-slate-50/70 border border-slate-200/80 space-y-1.5">
+              <div className="w-6 h-6 rounded-full bg-brand-600 text-white text-xs font-bold flex items-center justify-center">
+                2
+              </div>
+              <div className="text-xs font-bold text-slate-900 pt-1">Paste Your Connector Link</div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Name it <strong>Flowdexx</strong>, paste the link above as the <strong>Remote MCP server URL</strong>, and click <strong>Add</strong>.
+              </p>
             </div>
-            <div className="text-xs font-bold text-slate-900 pt-1">Paste Your Plugin Link</div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Name it <strong>Flowdexx</strong>, paste the link above, and select <strong>OAuth</strong> sign-in.
-            </p>
-          </div>
 
-          <div className="p-4 rounded-xl bg-slate-50/70 border border-slate-200/80 space-y-1.5">
-            <div className="w-6 h-6 rounded-full bg-brand-600 text-white text-xs font-bold flex items-center justify-center">
-              3
+            <div className="p-4 rounded-xl bg-slate-50/70 border border-slate-200/80 space-y-1.5">
+              <div className="w-6 h-6 rounded-full bg-brand-600 text-white text-xs font-bold flex items-center justify-center">
+                3
+              </div>
+              <div className="text-xs font-bold text-slate-900 pt-1">Click &ldquo;Connect&rdquo; &amp; Allow</div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Click <strong>Connect</strong> next to Flowdexx. Pick your website, click <strong>Allow Claude</strong>, and start chatting!
+              </p>
             </div>
-            <div className="text-xs font-bold text-slate-900 pt-1">Click &ldquo;Allow ChatGPT&rdquo;</div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              A Flowdexx screen will pop up. Pick your website, click <strong>Allow ChatGPT</strong>, and start chatting!
-            </p>
           </div>
-        </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="p-4 rounded-xl bg-slate-50/70 border border-slate-200/80 space-y-1.5">
+              <div className="w-6 h-6 rounded-full bg-brand-600 text-white text-xs font-bold flex items-center justify-center">
+                1
+              </div>
+              <div className="text-xs font-bold text-slate-900 pt-1">Open ChatGPT Settings</div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                In ChatGPT, go to <strong>Settings → Apps &amp; Connectors</strong> and click <strong>Create / Add Connector</strong>.
+              </p>
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-50/70 border border-slate-200/80 space-y-1.5">
+              <div className="w-6 h-6 rounded-full bg-brand-600 text-white text-xs font-bold flex items-center justify-center">
+                2
+              </div>
+              <div className="text-xs font-bold text-slate-900 pt-1">Paste Your Connector Link</div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Name it <strong>Flowdexx</strong>, paste the link above, and select <strong>OAuth</strong> sign-in.
+              </p>
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-50/70 border border-slate-200/80 space-y-1.5">
+              <div className="w-6 h-6 rounded-full bg-brand-600 text-white text-xs font-bold flex items-center justify-center">
+                3
+              </div>
+              <div className="text-xs font-bold text-slate-900 pt-1">Click &ldquo;Allow ChatGPT&rdquo;</div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                A Flowdexx screen will pop up. Pick your website, click <strong>Allow ChatGPT</strong>, and start chatting!
+              </p>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* What ChatGPT Can Do */}
@@ -318,9 +377,9 @@ export default function ChatGPTPluginPage() {
       {/* Example Prompts */}
       <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
         <div>
-          <h3 className="text-sm font-bold text-slate-900">Things You Can Say to ChatGPT</h3>
+          <h3 className="text-sm font-bold text-slate-900">Things You Can Ask Claude or ChatGPT</h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Click any prompt to copy it and try it right inside ChatGPT once connected.
+            Click any prompt to copy it and try it once connected.
           </p>
         </div>
 

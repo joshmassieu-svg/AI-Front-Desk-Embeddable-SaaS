@@ -110,7 +110,7 @@ async function handleSingleRpc(
             tools: { listChanged: false },
           },
           serverInfo: {
-            name: 'flowdexx-chatgpt-plugin',
+            name: 'flowdexx-ai-connector',
             title: 'Flowdexx AI Platform',
             version: '1.0.0',
           },
@@ -125,6 +125,20 @@ async function handleSingleRpc(
         body: jsonRpcSuccess(id, {
           tools: FLOWDEXX_TOOLS,
         }),
+      };
+    }
+
+    case 'resources/list': {
+      return {
+        status: 200,
+        body: jsonRpcSuccess(id, { resources: [] }),
+      };
+    }
+
+    case 'prompts/list': {
+      return {
+        status: 200,
+        body: jsonRpcSuccess(id, { prompts: [] }),
       };
     }
 

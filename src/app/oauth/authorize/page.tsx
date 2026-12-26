@@ -35,6 +35,14 @@ function AuthorizeContent() {
   const scope = searchParams.get('scope') || 'flowdexx:read flowdexx:write';
   const resource = searchParams.get('resource') || '';
 
+  // Detect which AI app is requesting access so the consent screen shows the right name
+  const appName = (() => {
+    const lower = redirectUri.toLowerCase();
+    if (lower.includes('claude.ai') || lower.includes('claude.com')) return 'Claude';
+    if (lower.includes('chatgpt.com') || lower.includes('openai.com')) return 'ChatGPT';
+    return 'AI Assistant';
+  })();
+
   const [websites, setWebsites] = useState<WebsiteConfig[]>([]);
   const [selectedSiteId, setSelectedSiteId] = useState<string>('');
   const [loadingSites, setLoadingSites] = useState<boolean>(false);
@@ -114,7 +122,7 @@ function AuthorizeContent() {
   const handleApprove = async () => {
     if (!user || !selectedSiteId) return;
     if (!redirectUri) {
-      setError('Missing redirect_uri from ChatGPT. Please start the connection from ChatGPT again.');
+      setError(`Missing redirect_uri from ${appName}. Please start the connection from ${appName} again.`);
       return;
     }
 
@@ -189,9 +197,9 @@ function AuthorizeContent() {
             </div>
           </div>
           <div>
-            <h1 className="text-lg font-bold tracking-tight">Connect Flowdexx to ChatGPT</h1>
+            <h1 className="text-lg font-bold tracking-tight">Connect Flowdexx to {appName}</h1>
             <p className="text-xs text-white/80 mt-1">
-              Let ChatGPT securely work with your Flowdexx chatbot
+              Let {appName} securely work with your Flowdexx chatbot
             </p>
           </div>
         </div>
@@ -315,7 +323,7 @@ function AuthorizeContent() {
               <div className="space-y-2.5 bg-slate-50 border border-slate-200 rounded-2xl p-4">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                  ChatGPT will be able to:
+                  {appName} will be able to:
                 </div>
                 <ul className="space-y-2 text-xs text-slate-700">
                   <li className="flex items-center gap-2">
@@ -358,7 +366,7 @@ function AuthorizeContent() {
                       <Loader2 className="w-3.5 h-3.5 animate-spin" /> Connecting...
                     </>
                   ) : (
-                    'Allow ChatGPT'
+                    `Allow ${appName}`
                   )}
                 </button>
               </div>
