@@ -168,6 +168,50 @@ class DatabaseStore {
     }
   }
 
+  /**
+   * Look up a website by its Production API Key (`pk_live_...`).
+   * Used by external integrations (such as the ChatGPT plugin / MCP server).
+   */
+  public async getWebsiteByApiKeyAsync(apiKey: string): Promise<WebsiteConfig | undefined> {
+    const trimmed = apiKey?.trim();
+    if (!trimmed) return undefined;
+
+    // 1. Check in-memory cache first
+    for (const site of Array.from(this.websites.values())) {
+      if (site.apiKey === trimmed) return site;
+    }
+
+    // 2. Query Firestore websites collection by apiKey
+    try {
+      const q = query(collection(firestore, 'websites'), where('apiKey', '==', trimmed));
+      const snap = await withRetry(() => getDocs(q));
+      if (!snap.empty) {
+        const site = snap.docs[0].data() as WebsiteConfig;
+        this.websites.set(site.id || snap.docs[0].id, site);
+        return site;
+      }
+    } catch (err) {
+      console.error('getWebsiteByApiKeyAsync: Firestore query failed:', err);
+    }
+
+    // 3. Fallback for legacy docs that never persisted an explicit `apiKey` field
+    if (trimmed.startsWith('pk_live_')) {
+      const candidateId = trimmed.slice('pk_live_'.length);
+      if (candidateId) {
+        try {
+          const site = await this.getWebsiteAsync(candidateId);
+          if (site && (!site.apiKey || site.apiKey === trimmed)) {
+            return site;
+          }
+        } catch {
+          // ignore transient fallback errors
+        }
+      }
+    }
+
+    return undefined;
+  }
+
   public getWebsite(id: string): WebsiteConfig | undefined {
     if (!id) return undefined;
     return this.websites.get(id);

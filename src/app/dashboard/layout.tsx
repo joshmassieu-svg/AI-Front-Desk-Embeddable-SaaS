@@ -24,6 +24,7 @@ import {
   Menu,
   X,
   Check,
+  Sparkles,
 } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
 import { WebsiteProvider, useWebsite } from '@/context/website-context';
@@ -34,6 +35,7 @@ const navItems = [
   { label: 'Knowledge Base', href: '/dashboard/knowledge', icon: Database },
   { label: 'Live Support Inbox', href: '/dashboard/inbox', icon: MessageSquareText, badge: 'Live' },
   { label: 'Leads & CRM', href: '/dashboard/leads', icon: Users },
+  { label: 'ChatGPT Plugin', href: '/dashboard/chatgpt', icon: Sparkles, badge: 'New' },
   { label: 'Team & Members', href: '/dashboard/team', icon: ShieldCheck },
   { label: 'My Workplaces', href: '/dashboard/workplaces', icon: Building2 },
   { label: 'AI & Guardrails', href: '/dashboard/ai-settings', icon: Cpu },
