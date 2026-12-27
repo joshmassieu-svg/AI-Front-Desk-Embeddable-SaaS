@@ -126,13 +126,14 @@ export default function KnowledgePage() {
           content: manualContent,
         }),
       });
-      if (!res.ok) throw new Error(`Failed to add entry (${res.status})`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Failed to add entry (${res.status})`);
       setManualTitle('');
       setManualContent('');
       fetchItems();
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      setKbError('Could not add this entry. Please try again.');
+      setKbError(err?.message || 'Could not add this entry. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -156,13 +157,14 @@ export default function KnowledgePage() {
           content: fileContent,
         }),
       });
-      if (!res.ok) throw new Error(`Failed to upload file (${res.status})`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Failed to upload file (${res.status})`);
       setFileTitle('');
       setFileContent('');
       fetchItems();
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      setKbError('Could not upload this file. Please try again.');
+      setKbError(err?.message || 'Could not upload this file. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -170,7 +172,7 @@ export default function KnowledgePage() {
 
   const handleDelete = async (id: string) => {
     try {
-      const res = await fetch(`/api/v1/knowledge?id=${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/v1/knowledge?id=${id}&websiteId=${currentSiteId}`, { method: 'DELETE' });
       if (!res.ok) throw new Error(`Failed to delete (${res.status})`);
       fetchItems();
     } catch (err) {

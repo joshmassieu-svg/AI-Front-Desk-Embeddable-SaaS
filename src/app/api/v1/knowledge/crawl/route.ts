@@ -4,12 +4,9 @@ import { crawlSinglePage, crawlSite } from '@/lib/crawler';
 import { chunkText } from '@/lib/chunking';
 import { embedBatch } from '@/lib/embeddings';
 import { normalizeUrl } from '@/lib/url-safety';
+import { requireWebsiteAccess } from '@/lib/security';
+import { getWebsitePlanLimitsAsync } from '@/lib/plans';
 
-/**
- * Chunk + embed a single crawled page and persist both the raw
- * KnowledgeItem (for dashboard display) and its KnowledgeChunk docs (what
- * vector search actually queries against).
- */
 async function ingestPage(
   websiteId: string,
   page: { url: string; title: string; content: string },
@@ -64,14 +61,28 @@ export async function POST(req: NextRequest) {
     if (!url) {
       return NextResponse.json({ error: 'URL is required' }, { status: 400 });
     }
-    if (!websiteId) {
-      return NextResponse.json({ error: 'websiteId is required' }, { status: 400 });
+
+    const auth = await requireWebsiteAccess(req, websiteId);
+    if (!auth.authorized) return auth.response;
+
+    const [planLimits, existingItems] = await Promise.all([
+      getWebsitePlanLimitsAsync(auth.website),
+      db.getKnowledgeItemsAsync(auth.website.id),
+    ]);
+
+    const remainingSlots = planLimits.maxKnowledgeSources - existingItems.length;
+    if (remainingSlots <= 0) {
+      return NextResponse.json(
+        {
+          error: `Your ${planLimits.name} plan allows up to ${planLimits.maxKnowledgeSources} knowledge sources. Delete older pages or upgrade in Billing.`,
+          code: 'PLAN_LIMIT_REACHED',
+        },
+        { status: 403 }
+      );
     }
 
     const targetUrl = normalizeUrl(url);
 
-    // mode: 'site' crawls the whole domain (up to page/depth limits);
-    // anything else (default) crawls just the one URL, same as before.
     if (mode === 'site') {
       let result;
       try {
@@ -92,11 +103,12 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const pagesToIngest = result.pages.slice(0, remainingSlots);
       const crawlJobId = `crawljob_${Date.now()}`;
       const ingested = [];
-      for (const page of result.pages) {
+      for (const page of pagesToIngest) {
         try {
-          ingested.push(await ingestPage(websiteId, page, crawlJobId));
+          ingested.push(await ingestPage(auth.website.id, page, crawlJobId));
         } catch (err: any) {
           result.failed.push({ url: page.url, reason: `Ingestion failed: ${err.message}` });
         }
@@ -107,12 +119,13 @@ export async function POST(req: NextRequest) {
         crawlJobId,
         pagesIndexed: ingested.length,
         pagesFailed: result.failed.length,
+        skippedByPlanLimit: Math.max(0, result.pages.length - pagesToIngest.length),
         skippedByRobots: result.skippedByRobots,
         failed: result.failed,
       });
     }
 
-    // Single-page mode (default / backward compatible)
+    // Single-page mode
     let page;
     try {
       page = await crawlSinglePage(targetUrl);
@@ -120,10 +133,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: `Crawl failed: ${err.message}` }, { status: 400 });
     }
 
-    const result = await ingestPage(websiteId, page);
+    const result = await ingestPage(auth.website.id, page);
     return NextResponse.json({ success: true, item: result.item, chunksIndexed: result.chunksIndexed });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || 'Crawl failed' }, { status: 500 });
   }
 }
-

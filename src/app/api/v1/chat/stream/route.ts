@@ -2,18 +2,22 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db, TransientFirestoreError } from '@/lib/db';
 import { generateGeminiChatStream } from '@/lib/gemini';
 import { retrieveRelevantContextAsync } from '@/lib/rag';
+import {
+  checkRateLimit,
+  getClientIp,
+  isOriginAllowedForWebsite,
+} from '@/lib/security';
+import {
+  countMonthlyConversations,
+  getWebsitePlanLimitsAsync,
+} from '@/lib/plans';
+import { notifyHumanHandoff } from '@/lib/notifications';
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const {
       websiteId,
-      // PAIN POINT (fixed): previously no visitorId was ever sent by the
-      // client, so every caller collapsed onto this 'vis_anon' default and
-      // could land in a stranger's conversation. Widget now always sends a
-      // real one; the default only protects against a caller that skips it
-      // entirely (e.g. a raw API test), and we log loudly when that happens
-      // so it's visible in server logs rather than silently corrupting data.
       visitorId = 'vis_anon',
       conversationId,
       message,
@@ -22,15 +26,13 @@ export async function POST(req: NextRequest) {
 
     if (visitorId === 'vis_anon') {
       console.warn(
-        `[chat/stream] PAIN POINT: request arrived with no visitorId (websiteId=${websiteId}). ` +
-        `This request will be bucketed with any other caller missing a visitorId — check the caller.`
+        `[chat/stream] PAIN POINT: request arrived with no visitorId (websiteId=${websiteId}).`
       );
     }
 
-    if (!message) {
+    if (!message || typeof message !== 'string') {
       return NextResponse.json({ error: 'Message content required' }, { status: 400 });
     }
-    // BUG-12 server-side: cap message length to match client limit
     if (message.length > 1000) {
       return NextResponse.json({ error: 'Message too long (max 1000 characters)' }, { status: 400 });
     }
@@ -43,7 +45,6 @@ export async function POST(req: NextRequest) {
       website = await db.getWebsiteAsync(websiteId);
     } catch (err) {
       if (err instanceof TransientFirestoreError) {
-        console.warn(`[chat/stream] PAIN POINT: transient Firestore error loading website ${websiteId}, telling client to retry`, err);
         return NextResponse.json(
           { error: 'Temporarily unable to load configuration, please retry' },
           { status: 503, headers: { 'Retry-After': '1' } }
@@ -52,35 +53,78 @@ export async function POST(req: NextRequest) {
       throw err;
     }
     if (!website) {
-      console.warn(`[chat/stream] PAIN POINT: no website config found for websiteId=${websiteId}`);
       return NextResponse.json({ error: 'Website configuration not found' }, { status: 404 });
     }
 
-    // 1. Get or create conversation record — now scoped by a real visitorId,
-    // so this can no longer merge two different visitors together.
-    console.log(`[chat/stream] resolving conversation for websiteId=${websiteId} visitorId=${visitorId} incomingConversationId=${conversationId || 'none'}`);
-    const conv = await db.createOrGetConversationAsync(websiteId, visitorId, { currentUrl });
-    // PAIN POINT (fixed): this used to trust whatever conversationId the
-    // client sent (from localStorage) over the conversation actually
-    // resolved above for this (websiteId, visitorId) pair. If the stored
-    // id was stale — e.g. the conversation was deleted from the dashboard,
-    // or the visitor switched devices/cleared storage on this browser only
-    // — messages got written to a conversation addMessageAsync couldn't
-    // find (silently dropped, no error to the visitor) while the chat
-    // history sent to Gemini came from a *different* conversation than the
-    // one being written to. The freshly-resolved conv.id is always the
-    // source of truth; the client-supplied id is only used to restore
-    // history/continuity when it actually matches.
+    // 1. Domain origin protection (stops unauthorized third-party sites stealing this bot)
+    if (!isOriginAllowedForWebsite(req, website, currentUrl)) {
+      return NextResponse.json(
+        { error: 'This assistant is not authorized to run on this domain.' },
+        { status: 403 }
+      );
+    }
+
+    // 2. Spam / abuse rate limiting per visitor IP + website
+    const ip = getClientIp(req);
+    const rate = checkRateLimit(`chat:${websiteId}:${ip}`, website.rateLimitPerMin || 60);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: 'You are sending messages too quickly. Please wait a moment and try again.' },
+        {
+          status: 429,
+          headers: {
+            'Retry-After': String(rate.retryAfterSec),
+            'Access-Control-Allow-Origin': '*',
+          },
+        }
+      );
+    }
+
+    // 3. Check whether this is an existing conversation or a brand-new one
+    const existingConv = await db.findConversationByVisitorAsync(websiteId, visitorId);
+
+    // Enforce monthly conversation quota ONLY when starting a brand-new conversation
+    if (!existingConv) {
+      const [planLimits, allConvs] = await Promise.all([
+        getWebsitePlanLimitsAsync(website),
+        db.getConversationsAsync(websiteId),
+      ]);
+      const monthlyUsed = countMonthlyConversations(allConvs);
+      if (monthlyUsed >= planLimits.monthlyConversations) {
+        const limitEncoder = new TextEncoder();
+        const limitStream = new ReadableStream({
+          start(controller) {
+            const msg =
+              website.offlineMessage ||
+              `Our AI assistant has reached its monthly chat limit for now. Please leave your contact details below and our team will follow up with you directly!`;
+            controller.enqueue(
+              limitEncoder.encode(`data: ${JSON.stringify({ chunk: msg, limitReached: true })}\n\n`)
+            );
+            controller.enqueue(limitEncoder.encode('data: [DONE]\n\n'));
+            controller.close();
+          },
+        });
+        return new Response(limitStream, {
+          headers: {
+            'Content-Type': 'text/event-stream',
+            'Cache-Control': 'no-cache, no-transform',
+            Connection: 'keep-alive',
+            'Access-Control-Allow-Origin': '*',
+          },
+        });
+      }
+    }
+
+    const conv =
+      existingConv || (await db.createOrGetConversationAsync(websiteId, visitorId, { currentUrl }));
     if (conversationId && conversationId !== conv.id) {
-      console.warn(`[chat/stream] PAIN POINT: client-supplied conversationId=${conversationId} does not match resolved conversationId=${conv.id} for visitorId=${visitorId} — using resolved id, client's stale id is discarded`);
+      console.warn(
+        `[chat/stream] stale client conversationId=${conversationId}, using resolved ${conv.id}`
+      );
     }
     const activeConvId = conv.id;
-    console.log(`[chat/stream] using conversationId=${activeConvId}`);
 
-    // Save visitor message — awaited so we know it landed before we spend
-    // money generating a response for a message that might not have saved.
-    // BUG-09 fixed: retry once on failure instead of silently moving on.
-    let messageSaved = false;
+    // Save visitor message (with 1 quick retry)
     for (let attempt = 0; attempt <= 1; attempt++) {
       try {
         await db.addMessageAsync(activeConvId, {
@@ -88,45 +132,60 @@ export async function POST(req: NextRequest) {
           sender: 'visitor',
           content: message,
         });
-        messageSaved = true;
         break;
       } catch (err) {
         if (attempt === 0) {
-          console.warn(`[chat/stream] visitor message save failed, retrying once...`, err);
-          await new Promise(r => setTimeout(r, 300));
+          await new Promise((r) => setTimeout(r, 300));
         } else {
-          console.error(`[chat/stream] PAIN POINT: failed to persist visitor message after retry for conversation ${activeConvId}`, err);
+          console.error(`[chat/stream] failed to persist visitor message for ${activeConvId}`, err);
         }
       }
     }
-    if (!messageSaved) {
-      console.error(`[chat/stream] proceeding without saved visitor message — conversation history will be incomplete`);
-    }
 
-    // 2. Retrieve relevant knowledge base context via vector search
-    // (replaces the previous url_context-based approach, which relied on
-    // Gemini fetching the live domain per-message and had no connection
-    // to the crawled/embedded knowledge base at all).
-    console.log(`[chat/stream] retrieving RAG context for query: "${message.slice(0, 80)}"`);
-    const retrieved = await retrieveRelevantContextAsync(websiteId, message);
-    if (retrieved.sources.length === 0) {
-      console.warn(`[chat/stream] PAIN POINT: no knowledge base matches found for websiteId=${websiteId} — answer will be unsupported by any indexed content`);
-    } else {
-      console.log(`[chat/stream] RAG context found — ${retrieved.sources.length} source page(s): ${retrieved.sources.map((s) => s.url || s.title).join(', ')}`);
-    }
-    const sources = retrieved.sources;
-
-    // 3. Create ReadableStream for SSE response
     const encoder = new TextEncoder();
 
+    // 4. If a live human support agent has taken over this chat, PAUSE the AI!
+    // The visitor's message is saved to the Inbox so the agent sees it live,
+    // and we don't talk over the human agent.
+    if (conv.status === 'human_active') {
+      const handoffStream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(
+            encoder.encode(
+              `data: ${JSON.stringify({
+                conversationId: activeConvId,
+                status: 'human_active',
+                pausedForHuman: true,
+                assignedAgent: conv.assignedAgent || 'Support Agent',
+              })}\n\n`
+            )
+          );
+          controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+          controller.close();
+        },
+      });
+      return new Response(handoffStream, {
+        headers: {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+          'Access-Control-Allow-Origin': '*',
+        },
+      });
+    }
+
+    // 5. Retrieve relevant knowledge base context via vector search
+    const retrieved = await retrieveRelevantContextAsync(websiteId, message);
+    const sources = retrieved.sources;
+
+    // 6. Stream AI response
     const stream = new ReadableStream({
       async start(controller) {
-        // BUG-03 fixed: wrap entire start() in try/catch so any thrown error
-        // sends an error SSE frame to the client instead of silently dying.
         try {
-          // Send initial metadata chunk with conversation ID and sources
           controller.enqueue(
-            encoder.encode(`data: ${JSON.stringify({ conversationId: activeConvId, sources, status: conv.status })}\n\n`)
+            encoder.encode(
+              `data: ${JSON.stringify({ conversationId: activeConvId, sources, status: conv.status })}\n\n`
+            )
           );
 
           let fullAiText = '';
@@ -141,20 +200,21 @@ export async function POST(req: NextRequest) {
               controller.enqueue(
                 encoder.encode(`data: ${JSON.stringify({ chunk: chunkText })}\n\n`)
               );
-            }
+            },
           });
-
-          if (result.degraded) {
-            console.warn(`[chat/stream] PAIN POINT: response was degraded-mode for conversation ${activeConvId} (Gemini call failed or no API key)`);
-          }
 
           if (result.shouldHandoff) {
             try {
               await db.updateConversationStatus(activeConvId, 'human_requested');
-              console.log(`[chat/stream] conversation ${activeConvId} marked human_requested`);
             } catch (err) {
-              console.error(`[chat/stream] PAIN POINT: failed to persist human_requested status for conversation ${activeConvId}`, err);
+              console.error(`[chat/stream] failed to persist human_requested status for ${activeConvId}`, err);
             }
+            // Send instant Slack + Email alert to the business owner
+            void notifyHumanHandoff(website, {
+              conversationId: activeConvId,
+              visitorMessage: message,
+              currentUrl,
+            });
             controller.enqueue(
               encoder.encode(`data: ${JSON.stringify({ status: 'human_requested' })}\n\n`)
             );
@@ -168,35 +228,38 @@ export async function POST(req: NextRequest) {
               ...(sources.length > 0 ? { sources } : {}),
             });
           } catch (err) {
-            console.error(`[chat/stream] PAIN POINT: failed to persist AI message for conversation ${activeConvId}`, err);
+            console.error(`[chat/stream] failed to persist AI message for ${activeConvId}`, err);
           }
 
           controller.enqueue(encoder.encode('data: [DONE]\n\n'));
         } catch (streamErr: any) {
-          // BUG-03: surface the error to the client as a proper SSE frame
-          console.error('[chat/stream] PAIN POINT: unhandled error inside stream start():', streamErr);
+          console.error('[chat/stream] unhandled error inside stream:', streamErr);
           try {
             controller.enqueue(
-              encoder.encode(`data: ${JSON.stringify({ error: 'An unexpected error occurred. Please try again.' })}\n\n`)
+              encoder.encode(
+                `data: ${JSON.stringify({ error: 'An unexpected error occurred. Please try again.' })}\n\n`
+              )
             );
             controller.enqueue(encoder.encode('data: [DONE]\n\n'));
-          } catch (_) { /* controller may already be closed */ }
+          } catch (_) {
+            /* controller may already be closed */
+          }
         } finally {
           controller.close();
         }
-      }
+      },
     });
 
     return new Response(stream, {
       headers: {
         'Content-Type': 'text/event-stream',
         'Cache-Control': 'no-cache, no-transform',
-        'Connection': 'keep-alive',
+        Connection: 'keep-alive',
         'Access-Control-Allow-Origin': '*',
-      }
+      },
     });
   } catch (err: any) {
-    console.error('[chat/stream] PAIN POINT: unhandled error in chat/stream route', err);
+    console.error('[chat/stream] unhandled error in chat/stream route', err);
     return NextResponse.json({ error: err.message || 'Server error' }, { status: 500 });
   }
 }

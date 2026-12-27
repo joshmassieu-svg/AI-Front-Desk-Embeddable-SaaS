@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db } from '@/lib/db';
-import { TransientFirestoreError } from '@/lib/db';
+import { db, TransientFirestoreError } from '@/lib/db';
+import { getWebsitePlanLimitsAsync } from '@/lib/plans';
+import { sanitizePublicWebsiteConfig } from '@/lib/security';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -13,7 +14,10 @@ export async function GET(req: NextRequest) {
   const siteId = searchParams.get('siteId') || searchParams.get('websiteId');
 
   if (!siteId) {
-    return NextResponse.json({ error: 'siteId query parameter is required' }, { status: 400, headers: corsHeaders });
+    return NextResponse.json(
+      { error: 'siteId query parameter is required' },
+      { status: 400, headers: corsHeaders }
+    );
   }
 
   let website;
@@ -21,9 +25,6 @@ export async function GET(req: NextRequest) {
     website = await db.getWebsiteAsync(siteId);
   } catch (err) {
     if (err instanceof TransientFirestoreError) {
-      // We couldn't confirm the site exists or not — do NOT report 404 for
-      // this. A 404 here gets cached/trusted by callers; a 503 correctly
-      // signals "try again" instead of looking like a permanently missing site.
       return NextResponse.json(
         { error: 'Temporarily unable to load configuration, please retry' },
         { status: 503, headers: { ...corsHeaders, 'Retry-After': '1' } }
@@ -36,7 +37,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Website not found' }, { status: 404, headers: corsHeaders });
   }
 
-  return NextResponse.json(website, { headers: corsHeaders });
+  const planLimits = await getWebsitePlanLimitsAsync(website);
+  const safeConfig = sanitizePublicWebsiteConfig(website, planLimits);
+
+  return NextResponse.json(safeConfig, { headers: corsHeaders });
 }
 
 export async function OPTIONS() {

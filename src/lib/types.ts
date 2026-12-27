@@ -54,11 +54,13 @@ export interface WebsiteConfig {
   enhancedIntelligence?: boolean;
   suggestedQuestions: string[];
   
-  // Human Handoff Config
+  // Human Handoff & Alerts Config
   handoffEnabled: boolean;
   handoffTriggerWords: string[];
   slackWebhookUrl?: string;
   supportEmail?: string;
+  leadAlertsEnabled?: boolean;
+  handoffAlertsEnabled?: boolean;
   
   // Security
   rateLimitPerMin: number;

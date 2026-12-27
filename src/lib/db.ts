@@ -154,6 +154,16 @@ class DatabaseStore {
     if (cached) return cached;
 
     try {
+      if (firebaseDb) {
+        const docSnap = await withRetry(() => firebaseDb!.collection('websites').doc(id).get());
+        if (docSnap.exists) {
+          const site = docSnap.data() as WebsiteConfig;
+          this.websites.set(id, site);
+          return site;
+        }
+        return undefined;
+      }
+
       const docSnap = await withRetry(() => getDoc(doc(firestore, 'websites', id)));
       if (docSnap.exists()) {
         const site = docSnap.data() as WebsiteConfig;
@@ -183,12 +193,23 @@ class DatabaseStore {
 
     // 2. Query Firestore websites collection by apiKey
     try {
-      const q = query(collection(firestore, 'websites'), where('apiKey', '==', trimmed));
-      const snap = await withRetry(() => getDocs(q));
-      if (!snap.empty) {
-        const site = snap.docs[0].data() as WebsiteConfig;
-        this.websites.set(site.id || snap.docs[0].id, site);
-        return site;
+      if (firebaseDb) {
+        const snap = await withRetry(() =>
+          firebaseDb!.collection('websites').where('apiKey', '==', trimmed).limit(1).get()
+        );
+        if (!snap.empty) {
+          const site = snap.docs[0].data() as WebsiteConfig;
+          this.websites.set(site.id || snap.docs[0].id, site);
+          return site;
+        }
+      } else {
+        const q = query(collection(firestore, 'websites'), where('apiKey', '==', trimmed));
+        const snap = await withRetry(() => getDocs(q));
+        if (!snap.empty) {
+          const site = snap.docs[0].data() as WebsiteConfig;
+          this.websites.set(site.id || snap.docs[0].id, site);
+          return site;
+        }
       }
     } catch (err) {
       console.error('getWebsiteByApiKeyAsync: Firestore query failed:', err);
@@ -230,7 +251,11 @@ class DatabaseStore {
       // `websites` is the single source of truth — no more mirrored write
       // to a nested `workplaces/{id}.websiteConfig`. Two copies of the same
       // config drifting apart was the root cause of several bugs.
-      await setDoc(doc(firestore, 'websites', id), updated, { merge: true });
+      if (firebaseDb) {
+        await firebaseDb.collection('websites').doc(id).set(stripUndefined(updated), { merge: true });
+      } else {
+        await setDoc(doc(firestore, 'websites', id), stripUndefined(updated), { merge: true });
+      }
     } catch (err) {
       console.error('Error writing website to Firestore:', err);
     }
@@ -272,6 +297,16 @@ class DatabaseStore {
 
   public async getKnowledgeItemsAsync(websiteId: string): Promise<KnowledgeItem[]> {
     try {
+      if (firebaseDb) {
+        const snap = await firebaseDb.collection('knowledgeItems').where('websiteId', '==', websiteId).get();
+        const items: KnowledgeItem[] = [];
+        snap.forEach((d) => {
+          const item = d.data() as KnowledgeItem;
+          this.knowledgeItems.set(item.id || d.id, item);
+          items.push(item);
+        });
+        return items;
+      }
       const q = query(collection(firestore, 'knowledgeItems'), where('websiteId', '==', websiteId));
       const snap = await getDocs(q);
       const items: KnowledgeItem[] = [];
@@ -296,7 +331,11 @@ class DatabaseStore {
     };
     this.knowledgeItems.set(id, newItem);
     try {
-      await setDoc(doc(firestore, 'knowledgeItems', id), newItem);
+      if (firebaseDb) {
+        await firebaseDb.collection('knowledgeItems').doc(id).set(stripUndefined(newItem));
+      } else {
+        await setDoc(doc(firestore, 'knowledgeItems', id), stripUndefined(newItem));
+      }
     } catch (err) {
       console.error('Error saving knowledge item to Firestore:', err);
     }
@@ -359,6 +398,11 @@ class DatabaseStore {
 
   public async deleteKnowledgeChunksForItemAsync(knowledgeItemId: string): Promise<void> {
     try {
+      if (firebaseDb) {
+        const snap = await firebaseDb.collection('knowledgeChunks').where('knowledgeItemId', '==', knowledgeItemId).get();
+        await Promise.all(snap.docs.map((d) => d.ref.delete()));
+        return;
+      }
       const q = query(collection(firestore, 'knowledgeChunks'), where('knowledgeItemId', '==', knowledgeItemId));
       const snap = await getDocs(q);
       await Promise.all(snap.docs.map((d) => deleteDoc(d.ref)));
@@ -431,7 +475,11 @@ class DatabaseStore {
   public async deleteKnowledgeItemAsync(id: string): Promise<boolean> {
     this.knowledgeItems.delete(id);
     try {
-      await deleteDoc(doc(firestore, 'knowledgeItems', id));
+      if (firebaseDb) {
+        await firebaseDb.collection('knowledgeItems').doc(id).delete();
+      } else {
+        await deleteDoc(doc(firestore, 'knowledgeItems', id));
+      }
       await this.deleteKnowledgeChunksForItemAsync(id);
       return true;
     } catch (err) {
@@ -446,7 +494,11 @@ class DatabaseStore {
     chunksCount: number
   ): Promise<void> {
     try {
-      await updateDoc(doc(firestore, 'knowledgeItems', id), { status, chunksCount });
+      if (firebaseDb) {
+        await firebaseDb.collection('knowledgeItems').doc(id).update({ status, chunksCount });
+      } else {
+        await updateDoc(doc(firestore, 'knowledgeItems', id), { status, chunksCount });
+      }
       const cached = this.knowledgeItems.get(id);
       if (cached) this.knowledgeItems.set(id, { ...cached, status, chunksCount });
     } catch (err) {
@@ -469,6 +521,12 @@ class DatabaseStore {
 
   public async getLeadsAsync(websiteId: string): Promise<Lead[]> {
     try {
+      if (firebaseDb) {
+        const snap = await firebaseDb.collection('leads').where('websiteId', '==', websiteId).get();
+        const leads: Lead[] = [];
+        snap.forEach((d) => leads.push(d.data() as Lead));
+        return leads;
+      }
       const q = query(collection(firestore, 'leads'), where('websiteId', '==', websiteId));
       const snap = await getDocs(q);
       const leads: Lead[] = [];
@@ -492,7 +550,11 @@ class DatabaseStore {
     };
     this.leads.unshift(newLead);
     try {
-      await setDoc(doc(firestore, 'leads', id), newLead);
+      if (firebaseDb) {
+        await firebaseDb.collection('leads').doc(id).set(stripUndefined(newLead));
+      } else {
+        await setDoc(doc(firestore, 'leads', id), stripUndefined(newLead));
+      }
     } catch (err) {
       console.error('Error adding lead to Firestore:', err);
     }
@@ -522,6 +584,16 @@ class DatabaseStore {
 
   public async getConversationsAsync(websiteId: string): Promise<Conversation[]> {
     try {
+      if (firebaseDb) {
+        const snap = await firebaseDb.collection('conversations').where('websiteId', '==', websiteId).get();
+        const convs: Conversation[] = [];
+        snap.forEach((d) => {
+          const c = d.data() as Conversation;
+          this.conversations.set(c.id || d.id, c);
+          convs.push(c);
+        });
+        return convs.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+      }
       const q = query(collection(firestore, 'conversations'), where('websiteId', '==', websiteId));
       const snap = await getDocs(q);
       const convs: Conversation[] = [];
@@ -545,6 +617,15 @@ class DatabaseStore {
 
   public async getConversationAsync(id: string): Promise<Conversation | undefined> {
     try {
+      if (firebaseDb) {
+        const docSnap = await firebaseDb.collection('conversations').doc(id).get();
+        if (docSnap.exists) {
+          const conv = docSnap.data() as Conversation;
+          this.conversations.set(id, conv);
+          return conv;
+        }
+        return undefined;
+      }
       const docSnap = await getDoc(doc(firestore, 'conversations', id));
       if (docSnap.exists()) {
         const conv = docSnap.data() as Conversation;
@@ -555,6 +636,44 @@ class DatabaseStore {
       console.error('Error fetching conversation from Firestore:', err);
     }
     return this.getConversation(id);
+  }
+
+  public async findConversationByVisitorAsync(
+    websiteId: string,
+    visitorId: string
+  ): Promise<Conversation | undefined> {
+    try {
+      if (firebaseDb) {
+        const snap = await firebaseDb
+          .collection('conversations')
+          .where('websiteId', '==', websiteId)
+          .where('visitorId', '==', visitorId)
+          .limit(1)
+          .get();
+        if (!snap.empty) {
+          const conv = snap.docs[0].data() as Conversation;
+          this.conversations.set(conv.id, conv);
+          return conv;
+        }
+        return undefined;
+      }
+      const q = query(
+        collection(firestore, 'conversations'),
+        where('websiteId', '==', websiteId),
+        where('visitorId', '==', visitorId)
+      );
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        const conv = snap.docs[0].data() as Conversation;
+        this.conversations.set(conv.id, conv);
+        return conv;
+      }
+    } catch (err) {
+      console.error('Error finding conversation by visitorId:', err);
+    }
+    return Array.from(this.conversations.values()).find(
+      (c) => c.websiteId === websiteId && c.visitorId === visitorId
+    );
   }
 
   public createOrGetConversation(
@@ -593,24 +712,8 @@ class DatabaseStore {
     visitorId: string,
     metadata?: Partial<Conversation>
   ): Promise<Conversation> {
-    try {
-      const q = query(
-        collection(firestore, 'conversations'),
-        where('websiteId', '==', websiteId),
-        where('visitorId', '==', visitorId)
-      );
-      const snap = await getDocs(q);
-      if (!snap.empty) {
-        if (snap.docs.length > 1) {
-          console.warn(`[db] PAIN POINT: multiple conversations found for websiteId=${websiteId} visitorId=${visitorId} — using the first one. This shouldn't happen with a unique visitorId.`);
-        }
-        const conv = snap.docs[0].data() as Conversation;
-        this.conversations.set(conv.id, conv);
-        return conv;
-      }
-    } catch (err) {
-      console.error('[db] PAIN POINT: error querying existing conversation in Firestore:', err);
-    }
+    const existing = await this.findConversationByVisitorAsync(websiteId, visitorId);
+    if (existing) return existing;
 
     const id = `conv_${Date.now()}`;
     const newConv: Conversation = {
@@ -628,7 +731,11 @@ class DatabaseStore {
     };
     this.conversations.set(id, newConv);
     try {
-      await setDoc(doc(firestore, 'conversations', id), stripUndefined(newConv));
+      if (firebaseDb) {
+        await firebaseDb.collection('conversations').doc(id).set(stripUndefined(newConv));
+      } else {
+        await setDoc(doc(firestore, 'conversations', id), stripUndefined(newConv));
+      }
     } catch (err) {
       console.error('Error creating conversation in Firestore:', err);
     }
@@ -679,7 +786,11 @@ class DatabaseStore {
       };
       this.conversations.set(conversationId, updatedConv);
       try {
-        await setDoc(doc(firestore, 'conversations', conversationId), stripUndefined(updatedConv), { merge: true });
+        if (firebaseDb) {
+          await firebaseDb.collection('conversations').doc(conversationId).set(stripUndefined(updatedConv), { merge: true });
+        } else {
+          await setDoc(doc(firestore, 'conversations', conversationId), stripUndefined(updatedConv), { merge: true });
+        }
       } catch (err) {
         console.error('Error adding message in Firestore:', err);
       }
@@ -711,7 +822,11 @@ class DatabaseStore {
     };
     this.conversations.set(id, updatedConv);
     try {
-      await setDoc(doc(firestore, 'conversations', id), stripUndefined(updatedConv), { merge: true });
+      if (firebaseDb) {
+        await firebaseDb.collection('conversations').doc(id).set(stripUndefined(updatedConv), { merge: true });
+      } else {
+        await setDoc(doc(firestore, 'conversations', id), stripUndefined(updatedConv), { merge: true });
+      }
     } catch (err) {
       console.error(`[db.updateConversationStatus] PAIN POINT: Firestore write failed for conversation ${id}`, err);
       throw err;

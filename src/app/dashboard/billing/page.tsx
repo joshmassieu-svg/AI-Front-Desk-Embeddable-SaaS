@@ -123,8 +123,8 @@ export default function BillingPage() {
   const [loadingPlan, setLoadingPlan] = useState<PlanId | null>(null);
   const [isPortalLoading, setIsPortalLoading] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
-  const [convCount, setConvCount] = useState(1420);
-  const [kbCount, setKbCount] = useState(18);
+  const [convCount, setConvCount] = useState(0);
+  const [kbCount, setKbCount] = useState(0);
 
   const currentPlan: PlanId = (workplace?.plan as PlanId) || 'free';
   const hasStripeSubscription = !!(workplace as any)?.stripeSubscriptionId;
@@ -171,7 +171,17 @@ export default function BillingPage() {
     fetch(`/api/v1/conversations?websiteId=${currentSiteId}`)
       .then((r) => r.json())
       .then((data) => {
-        if (data.conversations) setConvCount(data.conversations.length);
+        if (Array.isArray(data.conversations)) {
+          const now = new Date();
+          const year = now.getUTCFullYear();
+          const month = now.getUTCMonth();
+          const monthlyCount = data.conversations.filter((c: any) => {
+            if (!c.createdAt) return false;
+            const d = new Date(c.createdAt);
+            return !Number.isNaN(d.getTime()) && d.getUTCFullYear() === year && d.getUTCMonth() === month;
+          }).length;
+          setConvCount(monthlyCount);
+        }
       })
       .catch((err) => console.error(err));
 
@@ -285,11 +295,10 @@ export default function BillingPage() {
       {/* Toast notification */}
       {toast && (
         <div
-          className={`fixed top-5 right-5 z-50 px-5 py-3.5 rounded-2xl shadow-xl text-sm font-semibold flex items-center gap-3 animate-fade-in ${
-            toast.type === 'success'
+          className={`fixed top-5 right-5 z-50 px-5 py-3.5 rounded-2xl shadow-xl text-sm font-semibold flex items-center gap-3 animate-fade-in ${toast.type === 'success'
               ? 'bg-emerald-600 text-white'
               : 'bg-red-600 text-white'
-          }`}
+            }`}
         >
           {toast.message}
           <button onClick={() => setToast(null)} className="ml-2 opacity-70 hover:opacity-100 text-lg leading-none">&times;</button>
@@ -372,9 +381,8 @@ export default function BillingPage() {
             </div>
             <div className="w-full bg-slate-200/80 h-2.5 rounded-full overflow-hidden">
               <div
-                className={`h-full rounded-full transition-all duration-500 ${
-                  convPct > 85 ? 'bg-amber-500' : 'bg-brand-600'
-                }`}
+                className={`h-full rounded-full transition-all duration-500 ${convPct > 85 ? 'bg-amber-500' : 'bg-brand-600'
+                  }`}
                 style={{ width: `${convPct}%` }}
               />
             </div>
@@ -419,21 +427,19 @@ export default function BillingPage() {
         <div className="inline-flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200 text-xs font-semibold">
           <button
             onClick={() => handleCycleChange('monthly')}
-            className={`px-4 py-2 rounded-lg transition ${
-              billingCycle === 'monthly'
+            className={`px-4 py-2 rounded-lg transition ${billingCycle === 'monthly'
                 ? 'bg-white text-slate-900 shadow-xs font-bold'
                 : 'text-slate-600 hover:text-slate-900'
-            }`}
+              }`}
           >
             Monthly Billing
           </button>
           <button
             onClick={() => handleCycleChange('annual')}
-            className={`px-4 py-2 rounded-lg transition flex items-center gap-1.5 ${
-              billingCycle === 'annual'
+            className={`px-4 py-2 rounded-lg transition flex items-center gap-1.5 ${billingCycle === 'annual'
                 ? 'bg-white text-slate-900 shadow-xs font-bold'
                 : 'text-slate-600 hover:text-slate-900'
-            }`}
+              }`}
           >
             <span>Annual Billing</span>
             <span className="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-700 border border-emerald-200">
@@ -452,19 +458,17 @@ export default function BillingPage() {
           return (
             <div
               key={plan.id}
-              className={`rounded-2xl p-6 flex flex-col justify-between space-y-6 relative transition duration-200 bg-white ${
-                plan.isPopular
+              className={`rounded-2xl p-6 flex flex-col justify-between space-y-6 relative transition duration-200 bg-white ${plan.isPopular
                   ? 'border-2 border-brand-600 shadow-lg ring-4 ring-brand-500/10'
                   : 'border border-slate-200/90 shadow-xs hover:border-slate-300'
-              }`}
+                }`}
             >
               {plan.badge && (
                 <div
-                  className={`absolute -top-3.5 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider shadow-xs ${
-                    plan.isPopular
+                  className={`absolute -top-3.5 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider shadow-xs ${plan.isPopular
                       ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-white'
                       : 'bg-brand-600 text-white'
-                  }`}
+                    }`}
                 >
                   {plan.badge}
                 </div>
@@ -509,22 +513,21 @@ export default function BillingPage() {
                 id={`select-plan-${plan.id}-btn`}
                 onClick={() => handleSelectPlan(plan.id)}
                 disabled={isCurrent || !!loadingPlan || isUpdating}
-                className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold transition shadow-xs flex items-center justify-center gap-2 ${
-                  isCurrent
+                className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold transition shadow-xs flex items-center justify-center gap-2 ${isCurrent
                     ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-default'
                     : plan.isPopular
-                    ? 'bg-brand-600 hover:bg-brand-700 text-white shadow-sm'
-                    : 'bg-slate-900 hover:bg-slate-800 text-white'
-                }`}
+                      ? 'bg-brand-600 hover:bg-brand-700 text-white shadow-sm'
+                      : 'bg-slate-900 hover:bg-slate-800 text-white'
+                  }`}
               >
                 {loadingPlan === plan.id && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 {isCurrent
                   ? '✓ Currently Active'
                   : loadingPlan === plan.id
-                  ? 'Redirecting...'
-                  : plan.id === 'free'
-                  ? 'Downgrade to Free'
-                  : `Upgrade to ${plan.name}`}
+                    ? 'Redirecting...'
+                    : plan.id === 'free'
+                      ? 'Downgrade to Free'
+                      : `Upgrade to ${plan.name}`}
               </button>
             </div>
           );
@@ -552,9 +555,8 @@ export default function BillingPage() {
                     return (
                       <th
                         key={plan.id}
-                        className={`py-4 px-4 text-center w-1/6 font-bold ${
-                          isActive ? 'bg-brand-50/60 text-brand-900 border-x border-brand-100' : ''
-                        }`}
+                        className={`py-4 px-4 text-center w-1/6 font-bold ${isActive ? 'bg-brand-50/60 text-brand-900 border-x border-brand-100' : ''
+                          }`}
                       >
                         <div className="text-sm font-bold text-slate-900">{plan.name}</div>
                         <div className="text-slate-500 text-[11px] font-medium mt-0.5">
@@ -569,9 +571,8 @@ export default function BillingPage() {
                 {COMPARISON_ROWS.map((row, idx) => (
                   <tr
                     key={idx}
-                    className={`transition hover:bg-slate-50/80 ${
-                      idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/30'
-                    }`}
+                    className={`transition hover:bg-slate-50/80 ${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/30'
+                      }`}
                   >
                     <td className="py-3.5 px-6 font-semibold text-slate-800">
                       {row.label}
@@ -608,9 +609,8 @@ export default function BillingPage() {
                       return (
                         <td
                           key={plan.id}
-                          className={`py-3.5 px-4 text-center ${
-                            isActive ? 'bg-brand-50/30 font-semibold border-x border-brand-100/60' : ''
-                          }`}
+                          className={`py-3.5 px-4 text-center ${isActive ? 'bg-brand-50/30 font-semibold border-x border-brand-100/60' : ''
+                            }`}
                         >
                           {content}
                         </td>

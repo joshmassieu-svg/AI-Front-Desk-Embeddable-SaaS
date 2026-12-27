@@ -1,19 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db, TransientFirestoreError } from '@/lib/db';
+import { requireWebsiteAccess } from '@/lib/security';
+
+// Fields that must never be overwritten directly via POST /api/v1/website
+const PROTECTED_FIELDS = new Set(['id', 'userId', 'workplaceId', 'createdAt', 'apiKey']);
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const websiteId = searchParams.get('websiteId') || searchParams.get('id');
-  if (!websiteId) {
-    return NextResponse.json({ error: 'websiteId parameters required' }, { status: 400 });
-  }
 
   try {
-    const website = await db.getWebsiteAsync(websiteId);
-    if (!website) {
-      return NextResponse.json({ error: 'Website not found' }, { status: 404 });
-    }
-    return NextResponse.json(website);
+    const auth = await requireWebsiteAccess(req, websiteId);
+    if (!auth.authorized) return auth.response;
+    return NextResponse.json(auth.website);
   } catch (err) {
     if (err instanceof TransientFirestoreError) {
       return NextResponse.json(
@@ -28,13 +27,19 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { id, ...updates } = body;
+    const { id, ...rawUpdates } = body || {};
 
-    if (!id) {
-      return NextResponse.json({ error: 'Website ID required' }, { status: 400 });
+    const auth = await requireWebsiteAccess(req, id);
+    if (!auth.authorized) return auth.response;
+
+    const safeUpdates: Record<string, any> = {};
+    for (const [k, v] of Object.entries(rawUpdates)) {
+      if (!PROTECTED_FIELDS.has(k)) {
+        safeUpdates[k] = v;
+      }
     }
 
-    const updated = await db.updateWebsiteAsync(id, updates);
+    const updated = await db.updateWebsiteAsync(auth.website.id, safeUpdates);
     return NextResponse.json({ success: true, website: updated });
   } catch (err: any) {
     if (err instanceof TransientFirestoreError) {

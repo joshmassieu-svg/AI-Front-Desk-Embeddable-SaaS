@@ -1,24 +1,31 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { requireWebsiteAccess } from '@/lib/security';
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const conversationId = params.id;
     const { content, agentName = 'Support Agent' } = await req.json();
 
-    if (!content) {
+    if (!content || typeof content !== 'string' || !content.trim()) {
       return NextResponse.json({ error: 'Message content is required' }, { status: 400 });
     }
+
+    const conv = await db.getConversationAsync(conversationId);
+    if (!conv) {
+      return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
+    }
+
+    const auth = await requireWebsiteAccess(req, conv.websiteId);
+    if (!auth.authorized) return auth.response;
 
     const msg = await db.addMessageAsync(conversationId, {
       conversationId,
       sender: 'agent',
-      content,
-      agentName,
+      content: content.trim().slice(0, 2000),
+      agentName: String(agentName || 'Support Agent').slice(0, 80),
     });
 
-    // PAIN POINT (fixed): previously fired without awaiting, so the
-    // response could return before this status change actually persisted.
     try {
       await db.updateConversationStatus(conversationId, 'human_active', agentName);
     } catch (err) {

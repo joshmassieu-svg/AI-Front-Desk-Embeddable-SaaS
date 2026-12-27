@@ -1,15 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { requireWebsiteAccess } from '@/lib/security';
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const websiteId = searchParams.get('websiteId');
 
-  if (!websiteId) {
-    return NextResponse.json({ conversations: [] });
-  }
+  const auth = await requireWebsiteAccess(req, websiteId);
+  if (!auth.authorized) return auth.response;
 
-  const conversations = await db.getConversationsAsync(websiteId);
+  const conversations = await db.getConversationsAsync(auth.website.id);
   return NextResponse.json({ conversations });
 }
 
@@ -20,6 +20,14 @@ export async function PATCH(req: NextRequest) {
     if (!id || !status) {
       return NextResponse.json({ error: 'Conversation ID and status required' }, { status: 400 });
     }
+
+    const existing = await db.getConversationAsync(id);
+    if (!existing) {
+      return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
+    }
+
+    const auth = await requireWebsiteAccess(req, existing.websiteId);
+    if (!auth.authorized) return auth.response;
 
     console.log(`[conversations PATCH] updating conversation ${id} -> status=${status} assignedAgent=${assignedAgent || 'none'}`);
     const updated = await db.updateConversationStatus(id, status, assignedAgent);
