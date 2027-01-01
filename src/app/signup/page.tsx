@@ -4,6 +4,7 @@ import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/auth-context';
+import { OtpCodeInput } from '@/components/otp-code-input';
 import { getAdditionalUserInfo } from 'firebase/auth';
 import {
   Bot,
@@ -44,9 +45,11 @@ function SignupFormContent() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
   const [magicLinkSent, setMagicLinkSent] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
 
-  const { signup, loginWithGoogle, sendMagicLink, logout, user, loading } = useAuth();
+  const { signup, loginWithGoogle, sendMagicLink, verifyMagicCode, logout, user, loading } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
@@ -59,10 +62,10 @@ function SignupFormContent() {
 
   useEffect(() => {
     // Only redirect if user was already logged in on initial page load (and not actively submitting/logging out)
-    if (!loading && user && !isSubmitting && !isGoogleSubmitting) {
+    if (!loading && user && !isSubmitting && !isGoogleSubmitting && !isVerifyingOtp) {
       router.push('/dashboard/overview');
     }
-  }, [user, loading, router, isSubmitting, isGoogleSubmitting]);
+  }, [user, loading, router, isSubmitting, isGoogleSubmitting, isVerifyingOtp]);
 
   const handleGoogleSignIn = async () => {
     setError(null);
@@ -112,12 +115,40 @@ function SignupFormContent() {
       setIsSubmitting(true);
       await sendMagicLink(email.trim(), 'signup', safeRedirect);
       setMagicLinkSent(true);
+      setOtpCode('');
       setResendCooldown(30);
     } catch (err: any) {
       console.error('Magic link signup error:', err);
       setError(err?.message || 'Failed to send magic link. Please try again.');
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleVerifyOtp = async (codeOverride?: string) => {
+    const codeToCheck = (codeOverride ?? otpCode).replace(/\D/g, '');
+    if (codeToCheck.length !== 6) {
+      setError('Please enter all 6 digits from your email.');
+      return;
+    }
+
+    setError(null);
+    try {
+      setIsVerifyingOtp(true);
+      const result = await verifyMagicCode(email.trim(), codeToCheck);
+
+      let destination = '/onboarding';
+      if (safeRedirect && safeRedirect.startsWith('/join')) {
+        destination = safeRedirect;
+      } else if (!result.isNewUser && result.onboarded) {
+        destination = safeRedirect || '/dashboard/overview';
+      }
+
+      window.location.assign(destination);
+    } catch (err: any) {
+      console.error('OTP signup verify error:', err);
+      setError(err?.message || 'Invalid or expired code. Please try again.');
+      setIsVerifyingOtp(false);
     }
   };
 
@@ -405,25 +436,65 @@ function SignupFormContent() {
 
             {/* Magic Link Sent Confirmation */}
             {magicLinkSent ? (
-              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-6 text-center space-y-4">
+              <div className="rounded-2xl border border-pink-100 bg-gradient-to-b from-pink-50/40 to-amber-50/30 p-6 text-center space-y-5">
                 <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600">
                   <CheckCircle2 className="h-6 w-6" />
                 </div>
                 <div>
                   <h2 className="text-lg font-bold text-slate-950">Check your inbox</h2>
                   <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-                    We sent a one-time magic link to{' '}
-                    <span className="font-semibold text-slate-900">{email}</span>. Click the button in your email to finish creating your account.
+                    We sent a magic link and a 6-digit code to{' '}
+                    <span className="font-semibold text-slate-900">{email}</span>.
                   </p>
-                  <p className="mt-2 text-xs text-slate-500">
-                    The link expires in 15 minutes. Don&apos;t see it? Check your Spam or Promotions folder.
+                  <p className="mt-1 text-xs text-slate-500">
+                    Click the button in your email, or enter the 6-digit code below:
                   </p>
                 </div>
 
-                <div className="flex flex-col gap-2.5 pt-1">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void handleVerifyOtp();
+                  }}
+                  className="space-y-3.5"
+                >
+                  <OtpCodeInput
+                    value={otpCode}
+                    onChange={(val) => {
+                      setOtpCode(val);
+                      if (error) setError(null);
+                    }}
+                    onComplete={(code) => {
+                      void handleVerifyOtp(code);
+                    }}
+                    disabled={isVerifyingOtp || isSubmitting}
+                    hasError={!!error}
+                  />
+
+                  <button
+                    type="submit"
+                    disabled={isVerifyingOtp || isSubmitting || otpCode.length !== 6}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-pink-500 via-rose-400 to-amber-400 hover:from-pink-600 hover:to-amber-500 px-4 py-3 text-sm font-semibold text-white shadow-[0_8px_25px_rgba(244,114,182,0.28)] transition disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {isVerifyingOtp ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Verifying code...
+                      </>
+                    ) : (
+                      'Verify & Create Account'
+                    )}
+                  </button>
+                </form>
+
+                <p className="text-[11px] text-slate-500">
+                  Expires in 15 minutes. Don&apos;t see it? Check Spam or Promotions.
+                </p>
+
+                <div className="flex flex-col gap-2.5 border-t border-slate-200/70 pt-4">
                   <button
                     type="button"
-                    disabled={isSubmitting || resendCooldown > 0}
+                    disabled={isSubmitting || isVerifyingOtp || resendCooldown > 0}
                     onClick={() => handleSendMagicLink()}
                     className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-800 shadow-sm transition hover:border-pink-200 hover:bg-pink-50/40 disabled:cursor-not-allowed disabled:opacity-50"
                   >
@@ -433,8 +504,8 @@ function SignupFormContent() {
                       <RefreshCw className="h-3.5 w-3.5 text-pink-500" />
                     )}
                     {resendCooldown > 0
-                      ? `Resend magic link in ${resendCooldown}s`
-                      : 'Resend magic link'}
+                      ? `Resend link & code in ${resendCooldown}s`
+                      : 'Resend link & code'}
                   </button>
 
                   <div className="flex items-center justify-center gap-4 pt-1 text-xs">
@@ -442,6 +513,7 @@ function SignupFormContent() {
                       type="button"
                       onClick={() => {
                         setMagicLinkSent(false);
+                        setOtpCode('');
                         setError(null);
                       }}
                       className="font-medium text-slate-500 transition hover:text-slate-900 underline underline-offset-2"
@@ -453,6 +525,7 @@ function SignupFormContent() {
                       type="button"
                       onClick={() => {
                         setMagicLinkSent(false);
+                        setOtpCode('');
                         setAuthMethod('password');
                         setError(null);
                       }}
@@ -545,7 +618,7 @@ function SignupFormContent() {
 
                 {authMethod === 'magic' && (
                   <p className="text-xs leading-relaxed text-slate-500">
-                    We&apos;ll email you a secure one-click link to verify your email and create your account—no password required.
+                    We&apos;ll email you a one-click magic link and a 6-digit code—no password required.
                   </p>
                 )}
 

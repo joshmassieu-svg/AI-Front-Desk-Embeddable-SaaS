@@ -4,6 +4,7 @@ import { checkRateLimit, getClientIp } from '@/lib/security';
 import {
   MAGIC_LINK_COOLDOWN_MS,
   MAGIC_LINK_TTL_MS,
+  generateMagicOtp,
   generateMagicToken,
   isValidEmail,
   normalizeEmail,
@@ -19,8 +20,9 @@ const lastSentByEmail = new Map<string, number>();
  * POST /api/auth/magic-link
  * Body: { email: string, mode?: 'login' | 'signup', redirect?: string }
  *
- * Generates a single-use, 15-minute magic link token, stores its SHA-256 hash
- * in Firestore, and sends a branded Flowdexx email via Resend.
+ * Generates a paired single-use magic link token AND 6-digit OTP code (15-min TTL),
+ * stores only their SHA-256 hashes in Firestore, invalidates any older unused
+ * codes for this email, and sends one branded Flowdexx email via Resend.
  */
 export async function POST(req: NextRequest) {
   try {
@@ -56,7 +58,7 @@ export async function POST(req: NextRequest) {
       const waitSec = Math.ceil((MAGIC_LINK_COOLDOWN_MS - (now - lastSent)) / 1000);
       return NextResponse.json(
         {
-          error: `We just sent a link to this email. Please wait ${waitSec}s before requesting another.`,
+          error: `We just sent a link & code to this email. Please wait ${waitSec}s before requesting another.`,
         },
         { status: 429 }
       );
@@ -74,17 +76,41 @@ export async function POST(req: NextRequest) {
     }
 
     const { rawToken, tokenHash } = generateMagicToken();
+    const { rawOtp, otpHash } = generateMagicOtp(email);
     const expiresAt = now + MAGIC_LINK_TTL_MS;
 
     const origin = resolveAppOrigin(req.nextUrl.origin);
     const magicUrl = `${origin}/auth/magic-link?token=${encodeURIComponent(rawToken)}`;
 
-    // Store hashed token first so it is valid the instant the email arrives
+    // Invalidate any previous unused links/codes for this email so only the newest one is active
+    try {
+      const existingSnap = await firebaseDb
+        .collection('magicLinks')
+        .where('email', '==', email)
+        .get();
+      const batch = firebaseDb.batch();
+      let updates = 0;
+      for (const doc of existingSnap.docs) {
+        if (!doc.data()?.used) {
+          batch.update(doc.ref, { used: true, supersededAt: now });
+          updates++;
+        }
+      }
+      if (updates > 0) {
+        await batch.commit();
+      }
+    } catch (err) {
+      console.warn('[magic-link] Could not supersede prior magic links:', err);
+    }
+
+    // Store hashed token + hashed 6-digit OTP first so they are valid the instant the email arrives
     const docRef = firebaseDb.collection('magicLinks').doc(tokenHash);
     await docRef.set({
       email,
       mode,
       redirect: redirect || null,
+      otpHash,
+      otpAttempts: 0,
       createdAt: now,
       expiresAt,
       used: false,
@@ -93,6 +119,7 @@ export async function POST(req: NextRequest) {
     const emailResult = await sendMagicLinkEmail({
       to: email,
       magicUrl,
+      otpCode: rawOtp,
       mode,
     });
 

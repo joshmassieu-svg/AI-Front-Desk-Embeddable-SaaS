@@ -32,6 +32,10 @@ interface AuthContextType {
     customToken: string,
     isNewUser: boolean
   ) => Promise<UserCredential>;
+  verifyMagicCode: (
+    email: string,
+    code: string
+  ) => Promise<{ isNewUser: boolean; onboarded: boolean; redirect: string | null }>;
   logout: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   /** Re-POST the current ID token to /api/auth/session to refresh cookies. */
@@ -165,6 +169,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return cred;
   };
 
+  const verifyMagicCode = async (email: string, code: string) => {
+    const res = await fetch('/api/auth/magic-link/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, code }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.customToken) {
+      throw new Error(data?.error || 'Could not verify code. Please try again.');
+    }
+
+    await completeMagicLink(data.customToken, !!data.isNewUser);
+    return {
+      isNewUser: !!data.isNewUser,
+      onboarded: !!data.onboarded,
+      redirect: typeof data.redirect === 'string' ? data.redirect : null,
+    };
+  };
+
   const logout = async () => {
     await firebaseSignOut(auth);
     // Clear the middleware cookies so the next /dashboard request is
@@ -194,6 +217,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loginWithGoogle,
         sendMagicLink,
         completeMagicLink,
+        verifyMagicCode,
         logout,
         resetPassword,
         refreshSession,

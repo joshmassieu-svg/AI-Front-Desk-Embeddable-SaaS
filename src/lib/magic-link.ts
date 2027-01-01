@@ -2,6 +2,7 @@ import crypto from 'crypto';
 
 export const MAGIC_LINK_TTL_MS = 15 * 60 * 1000; // 15 minutes
 export const MAGIC_LINK_COOLDOWN_MS = 30 * 1000; // 30 seconds between sends per email
+export const MAX_OTP_ATTEMPTS = 5;
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -35,6 +36,33 @@ export function generateMagicToken(): { rawToken: string; tokenHash: string } {
 
 export function hashMagicToken(rawToken: string): string {
   return crypto.createHash('sha256').update(rawToken).digest('hex');
+}
+
+export function generateMagicOtp(email: string): { rawOtp: string; otpHash: string } {
+  const rawOtp = crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
+  const otpHash = hashMagicOtp(email, rawOtp);
+  return { rawOtp, otpHash };
+}
+
+export function cleanOtpInput(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/\D/g, '');
+}
+
+export function hashMagicOtp(email: string, otp: string): string {
+  return crypto
+    .createHash('sha256')
+    .update(`otp:${normalizeEmail(email)}:${otp}`)
+    .digest('hex');
+}
+
+export function safeHashEqual(hashA: string, hashB: string): boolean {
+  if (!hashA || !hashB || hashA.length !== hashB.length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(hashA, 'hex'), Buffer.from(hashB, 'hex'));
+  } catch {
+    return false;
+  }
 }
 
 export function resolveAppOrigin(requestOrigin?: string): string {
@@ -71,6 +99,7 @@ function escapeHtml(value: string): string {
 export async function sendMagicLinkEmail(params: {
   to: string;
   magicUrl: string;
+  otpCode: string;
   mode: 'login' | 'signup';
 }): Promise<{ ok: boolean; error?: string; code?: 'MISSING_CONFIG' | 'SEND_FAILED' }> {
   const apiKey = process.env.RESEND_API_KEY?.trim();
@@ -88,15 +117,16 @@ export async function sendMagicLinkEmail(params: {
     'Flowdexx <login@flowdexx.com>';
 
   const isSignup = params.mode === 'signup';
+  const formattedOtp = `${params.otpCode.slice(0, 3)} ${params.otpCode.slice(3)}`;
   const subject = isSignup
-    ? 'Finish creating your Flowdexx account'
-    : 'Your Flowdexx sign-in link';
+    ? `${params.otpCode} is your Flowdexx verification code`
+    : `${params.otpCode} is your Flowdexx sign-in code`;
   const heading = isSignup
     ? 'Confirm your email to get started'
     : 'Sign in to Flowdexx';
   const intro = isSignup
-    ? 'Click the button below to verify your email and finish setting up your Flowdexx AI Platform account.'
-    : 'Click the button below to sign in to your Flowdexx AI Platform account. No password needed.';
+    ? 'Click the button below or enter the 6-digit code on Flowdexx to finish setting up your account.'
+    : 'Click the button below or enter the 6-digit code on Flowdexx to sign in instantly—no password needed.';
   const buttonLabel = isSignup ? 'Confirm & Create Account' : 'Sign in to Flowdexx';
 
   const safeUrl = escapeHtml(params.magicUrl);
@@ -134,7 +164,7 @@ export async function sendMagicLinkEmail(params: {
                 <h1 style="margin:0 0 12px 0;font-size:24px;line-height:1.25;font-weight:800;letter-spacing:-0.03em;color:#0f172a;">
                   ${escapeHtml(heading)}
                 </h1>
-                <p style="margin:0 0 28px 0;font-size:15px;line-height:1.6;color:#475569;">
+                <p style="margin:0 0 26px 0;font-size:15px;line-height:1.6;color:#475569;">
                   ${escapeHtml(intro)}
                 </p>
 
@@ -149,8 +179,18 @@ export async function sendMagicLinkEmail(params: {
                   </tr>
                 </table>
 
+                <!-- 6-digit OTP Code Box -->
+                <div style="margin:0 auto 24px auto;padding:18px 20px;background:linear-gradient(135deg,#fdf2f8,#fffbeb);border:1px solid #fbcfe8;border-radius:16px;">
+                  <p style="margin:0 0 8px 0;font-size:11px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#64748b;">
+                    Or enter this 6-digit code
+                  </p>
+                  <div style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono',monospace;font-size:32px;font-weight:800;letter-spacing:0.22em;color:#0f172a;line-height:1.2;">
+                    ${escapeHtml(formattedOtp)}
+                  </div>
+                </div>
+
                 <p style="margin:0 0 20px 0;font-size:13px;line-height:1.5;color:#64748b;">
-                  This magic link was requested for <strong style="color:#334155;">${safeEmail}</strong> and will expire in <strong>15 minutes</strong>. It can only be used once.
+                  Requested for <strong style="color:#334155;">${safeEmail}</strong>. This link and code expire in <strong>15 minutes</strong> and can only be used once.
                 </p>
 
                 <!-- Fallback URL -->
@@ -182,9 +222,11 @@ export async function sendMagicLinkEmail(params: {
 
   const text = `${heading}
 
+Your 6-digit code: ${formattedOtp}
+
 ${intro}
 
-Open this link to continue (expires in 15 minutes, single-use):
+Or open this magic link (expires in 15 minutes, single-use):
 ${params.magicUrl}
 
 Requested for: ${params.to}
