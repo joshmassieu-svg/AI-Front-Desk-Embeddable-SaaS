@@ -72,7 +72,12 @@ export async function POST(req: NextRequest) {
     };
 
     if (event === 'signup') {
-      contact.flowdexx_signup_method = claims.provider === 'google.com' ? 'google' : 'email';
+      contact.flowdexx_signup_method =
+        claims.provider === 'google.com'
+          ? 'google'
+          : claims.provider === 'custom'
+          ? 'magic_link'
+          : 'email';
       contact.flowdexx_signup_date = new Date().toISOString();
       contact.flowdexx_onboarded = 'no';
       contact.flowdexx_plan = 'free';

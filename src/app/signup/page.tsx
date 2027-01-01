@@ -12,13 +12,28 @@ import {
   Eye,
   EyeOff,
   AlertCircle,
+  CheckCircle2,
   Loader2,
   ArrowUpRight,
   Sparkles,
   Check,
+  Wand2,
+  RefreshCw,
 } from 'lucide-react';
 
 function SignupFormContent() {
+  const searchParams = useSearchParams();
+  const methodParam = searchParams?.get('method');
+  const fromOnboarding = searchParams?.get('from') === 'onboarding' || searchParams?.get('redirect') === 'onboarding';
+  const redirectParam = searchParams?.get('redirect') || undefined;
+  const safeRedirect =
+    redirectParam && redirectParam.startsWith('/') && !redirectParam.startsWith('//')
+      ? redirectParam
+      : undefined;
+
+  const [authMethod, setAuthMethod] = useState<'magic' | 'password'>(
+    methodParam === 'password' ? 'password' : 'magic'
+  );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -28,11 +43,19 @@ function SignupFormContent() {
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
+  const [magicLinkSent, setMagicLinkSent] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
 
-  const { signup, loginWithGoogle, logout, user, loading } = useAuth();
+  const { signup, loginWithGoogle, sendMagicLink, logout, user, loading } = useAuth();
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const fromOnboarding = searchParams?.get('from') === 'onboarding' || searchParams?.get('redirect') === 'onboarding';
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendCooldown]);
 
   useEffect(() => {
     // Only redirect if user was already logged in on initial page load (and not actively submitting/logging out)
@@ -71,9 +94,41 @@ function SignupFormContent() {
     }
   };
 
+  const handleSendMagicLink = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setError(null);
+
+    if (!email.trim()) {
+      setError('Please enter your email address.');
+      return;
+    }
+
+    if (!acceptedTerms) {
+      setError('Please accept the Terms of Service and Privacy Policy.');
+      return;
+    }
+
+    try {
+      setIsSubmitting(true);
+      await sendMagicLink(email.trim(), 'signup', safeRedirect);
+      setMagicLinkSent(true);
+      setResendCooldown(30);
+    } catch (err: any) {
+      console.error('Magic link signup error:', err);
+      setError(err?.message || 'Failed to send magic link. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (authMethod === 'magic') {
+      await handleSendMagicLink();
+      return;
+    }
 
     if (!email || !password || !confirmPassword) {
       setError('Please fill in all required fields.');
@@ -312,118 +367,231 @@ function SignupFormContent() {
               <div className="h-px flex-1 bg-slate-100" />
             </div>
 
-            {/* Signup Form */}
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label htmlFor="email" className="mb-2 block text-sm font-medium text-slate-700">
-                  Email address
-                </label>
-                <div className="relative">
-                  <Mail className="absolute left-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400" />
-                  <input
-                    id="email"
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@company.com"
-                    autoComplete="email"
-                    className="w-full rounded-xl border border-slate-200 bg-white py-3.5 pl-11 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-pink-200 focus:border-pink-400 focus:ring-4 focus:ring-pink-500/10"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="password" className="mb-2 block text-sm font-medium text-slate-700">
+            {/* Method toggle: Magic Link vs Password */}
+            {!magicLinkSent && (
+              <div className="mb-5 grid grid-cols-2 gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50/80 p-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMethod('magic');
+                    setError(null);
+                  }}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                    authMethod === 'magic'
+                      ? 'bg-white text-slate-950 shadow-sm ring-1 ring-pink-200/80'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  <Wand2 className={`h-3.5 w-3.5 ${authMethod === 'magic' ? 'text-pink-500' : 'text-slate-400'}`} />
+                  Magic Link
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMethod('password');
+                    setError(null);
+                  }}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                    authMethod === 'password'
+                      ? 'bg-white text-slate-950 shadow-sm ring-1 ring-pink-200/80'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  <Lock className={`h-3.5 w-3.5 ${authMethod === 'password' ? 'text-pink-500' : 'text-slate-400'}`} />
                   Password
-                </label>
-                <div className="relative">
-                  <Lock className="absolute left-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400" />
-                  <input
-                    id="password"
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="At least 6 characters"
-                    autoComplete="new-password"
-                    className="w-full rounded-xl border border-slate-200 bg-white py-3.5 pl-11 pr-11 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-pink-200 focus:border-pink-400 focus:ring-4 focus:ring-pink-500/10"
-                  />
+                </button>
+              </div>
+            )}
+
+            {/* Magic Link Sent Confirmation */}
+            {magicLinkSent ? (
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-6 text-center space-y-4">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600">
+                  <CheckCircle2 className="h-6 w-6" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-slate-950">Check your inbox</h2>
+                  <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+                    We sent a one-time magic link to{' '}
+                    <span className="font-semibold text-slate-900">{email}</span>. Click the button in your email to finish creating your account.
+                  </p>
+                  <p className="mt-2 text-xs text-slate-500">
+                    The link expires in 15 minutes. Don&apos;t see it? Check your Spam or Promotions folder.
+                  </p>
+                </div>
+
+                <div className="flex flex-col gap-2.5 pt-1">
                   <button
                     type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 transition hover:text-slate-700"
+                    disabled={isSubmitting || resendCooldown > 0}
+                    onClick={() => handleSendMagicLink()}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-800 shadow-sm transition hover:border-pink-200 hover:bg-pink-50/40 disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    {showPassword ? <EyeOff className="h-[18px] w-[18px]" /> : <Eye className="h-[18px] w-[18px]" />}
+                    {isSubmitting ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-pink-500" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5 text-pink-500" />
+                    )}
+                    {resendCooldown > 0
+                      ? `Resend magic link in ${resendCooldown}s`
+                      : 'Resend magic link'}
                   </button>
+
+                  <div className="flex items-center justify-center gap-4 pt-1 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMagicLinkSent(false);
+                        setError(null);
+                      }}
+                      className="font-medium text-slate-500 transition hover:text-slate-900 underline underline-offset-2"
+                    >
+                      Change email
+                    </button>
+                    <span className="text-slate-300">•</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMagicLinkSent(false);
+                        setAuthMethod('password');
+                        setError(null);
+                      }}
+                      className="font-medium text-slate-500 transition hover:text-pink-600 underline underline-offset-2"
+                    >
+                      Use password instead
+                    </button>
+                  </div>
                 </div>
               </div>
-
-              <div>
-                <label htmlFor="confirmPassword" className="mb-2 block text-sm font-medium text-slate-700">
-                  Confirm Password
-                </label>
-                <div className="relative">
-                  <Lock className="absolute left-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400" />
-                  <input
-                    id="confirmPassword"
-                    type={showConfirmPassword ? 'text' : 'password'}
-                    required
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Repeat your password"
-                    autoComplete="new-password"
-                    className="w-full rounded-xl border border-slate-200 bg-white py-3.5 pl-11 pr-11 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-pink-200 focus:border-pink-400 focus:ring-4 focus:ring-pink-500/10"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                    aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 transition hover:text-slate-700"
-                  >
-                    {showConfirmPassword ? <EyeOff className="h-[18px] w-[18px]" /> : <Eye className="h-[18px] w-[18px]" />}
-                  </button>
+            ) : (
+              /* Signup Form */
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div>
+                  <label htmlFor="email" className="mb-2 block text-sm font-medium text-slate-700">
+                    Email address
+                  </label>
+                  <div className="relative">
+                    <Mail className="absolute left-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400" />
+                    <input
+                      id="email"
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@company.com"
+                      autoComplete="email"
+                      className="w-full rounded-xl border border-slate-200 bg-white py-3.5 pl-11 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-pink-200 focus:border-pink-400 focus:ring-4 focus:ring-pink-500/10"
+                    />
+                  </div>
                 </div>
-              </div>
 
-              <label className="flex cursor-pointer items-start gap-3 pt-1 select-none">
-                <div className="relative flex items-center mt-0.5">
-                  <input
-                    type="checkbox"
-                    checked={acceptedTerms}
-                    onChange={(e) => setAcceptedTerms(e.target.checked)}
-                    className="peer h-4 w-4 shrink-0 cursor-pointer appearance-none rounded border border-slate-300 bg-white transition checked:border-pink-500 checked:bg-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20"
-                  />
-                  <Check className="pointer-events-none absolute left-0 top-0 h-4 w-4 text-white opacity-0 transition-opacity peer-checked:opacity-100 p-0.5" />
-                </div>
-                <span className="text-xs leading-5 text-slate-500">
-                  I agree to the{' '}
-                  <Link href="/terms" className="font-medium text-slate-700 underline underline-offset-2 hover:text-pink-600">
-                    Terms of Service
-                  </Link>{' '}
-                  and{' '}
-                  <Link href="/privacy" className="font-medium text-slate-700 underline underline-offset-2 hover:text-pink-600">
-                    Privacy Policy
-                  </Link>.
-                </span>
-              </label>
-
-              <button
-                type="submit"
-                disabled={isSubmitting || isGoogleSubmitting}
-                className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-pink-500 via-rose-400 to-amber-400 hover:from-pink-600 hover:to-amber-500 px-4 py-3.5 text-sm font-semibold text-white shadow-[0_8px_25px_rgba(244,114,182,0.3)] transition hover:shadow-[0_10px_30px_rgba(244,114,182,0.4)] disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {isSubmitting ? (
+                {authMethod === 'password' && (
                   <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Creating account...
+                    <div>
+                      <label htmlFor="password" className="mb-2 block text-sm font-medium text-slate-700">
+                        Password
+                      </label>
+                      <div className="relative">
+                        <Lock className="absolute left-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400" />
+                        <input
+                          id="password"
+                          type={showPassword ? 'text' : 'password'}
+                          required
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder="At least 6 characters"
+                          autoComplete="new-password"
+                          className="w-full rounded-xl border border-slate-200 bg-white py-3.5 pl-11 pr-11 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-pink-200 focus:border-pink-400 focus:ring-4 focus:ring-pink-500/10"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword(!showPassword)}
+                          aria-label={showPassword ? 'Hide password' : 'Show password'}
+                          className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 transition hover:text-slate-700"
+                        >
+                          {showPassword ? <EyeOff className="h-[18px] w-[18px]" /> : <Eye className="h-[18px] w-[18px]" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label htmlFor="confirmPassword" className="mb-2 block text-sm font-medium text-slate-700">
+                        Confirm Password
+                      </label>
+                      <div className="relative">
+                        <Lock className="absolute left-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400" />
+                        <input
+                          id="confirmPassword"
+                          type={showConfirmPassword ? 'text' : 'password'}
+                          required
+                          value={confirmPassword}
+                          onChange={(e) => setConfirmPassword(e.target.value)}
+                          placeholder="Repeat your password"
+                          autoComplete="new-password"
+                          className="w-full rounded-xl border border-slate-200 bg-white py-3.5 pl-11 pr-11 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-pink-200 focus:border-pink-400 focus:ring-4 focus:ring-pink-500/10"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                          aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                          className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 transition hover:text-slate-700"
+                        >
+                          {showConfirmPassword ? <EyeOff className="h-[18px] w-[18px]" /> : <Eye className="h-[18px] w-[18px]" />}
+                        </button>
+                      </div>
+                    </div>
                   </>
-                ) : (
-                  'Create Account'
                 )}
-              </button>
-            </form>
+
+                {authMethod === 'magic' && (
+                  <p className="text-xs leading-relaxed text-slate-500">
+                    We&apos;ll email you a secure one-click link to verify your email and create your account—no password required.
+                  </p>
+                )}
+
+                <label className="flex cursor-pointer items-start gap-3 pt-1 select-none">
+                  <div className="relative flex items-center mt-0.5">
+                    <input
+                      type="checkbox"
+                      checked={acceptedTerms}
+                      onChange={(e) => setAcceptedTerms(e.target.checked)}
+                      className="peer h-4 w-4 shrink-0 cursor-pointer appearance-none rounded border border-slate-300 bg-white transition checked:border-pink-500 checked:bg-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20"
+                    />
+                    <Check className="pointer-events-none absolute left-0 top-0 h-4 w-4 text-white opacity-0 transition-opacity peer-checked:opacity-100 p-0.5" />
+                  </div>
+                  <span className="text-xs leading-5 text-slate-500">
+                    I agree to the{' '}
+                    <Link href="/terms" className="font-medium text-slate-700 underline underline-offset-2 hover:text-pink-600">
+                      Terms of Service
+                    </Link>{' '}
+                    and{' '}
+                    <Link href="/privacy" className="font-medium text-slate-700 underline underline-offset-2 hover:text-pink-600">
+                      Privacy Policy
+                    </Link>.
+                  </span>
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={isSubmitting || isGoogleSubmitting}
+                  className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-pink-500 via-rose-400 to-amber-400 hover:from-pink-600 hover:to-amber-500 px-4 py-3.5 text-sm font-semibold text-white shadow-[0_8px_25px_rgba(244,114,182,0.3)] transition hover:shadow-[0_10px_30px_rgba(244,114,182,0.4)] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      {authMethod === 'magic' ? 'Sending magic link...' : 'Creating account...'}
+                    </>
+                  ) : authMethod === 'magic' ? (
+                    <>
+                      <Wand2 className="h-4 w-4" />
+                      Continue with Magic Link
+                    </>
+                  ) : (
+                    'Create Account'
+                  )}
+                </button>
+              </form>
+            )}
 
             <p className="mt-7 text-center text-sm text-slate-500">
               Already have an account?{' '}

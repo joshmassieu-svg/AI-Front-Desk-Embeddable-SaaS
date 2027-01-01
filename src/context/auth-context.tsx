@@ -11,6 +11,7 @@ import {
   sendPasswordResetEmail,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithCustomToken,
   getAdditionalUserInfo,
 } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
@@ -22,6 +23,15 @@ interface AuthContextType {
   login: (email: string, pass: string) => Promise<UserCredential>;
   signup: (email: string, pass: string) => Promise<UserCredential>;
   loginWithGoogle: () => Promise<UserCredential>;
+  sendMagicLink: (
+    email: string,
+    mode?: 'login' | 'signup',
+    redirect?: string
+  ) => Promise<void>;
+  completeMagicLink: (
+    customToken: string,
+    isNewUser: boolean
+  ) => Promise<UserCredential>;
   logout: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   /** Re-POST the current ID token to /api/auth/session to refresh cookies. */
@@ -129,6 +139,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return cred;
   };
 
+  const sendMagicLink = async (
+    email: string,
+    mode: 'login' | 'signup' = 'login',
+    redirect?: string
+  ) => {
+    const res = await fetch('/api/auth/magic-link', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, mode, redirect }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error || 'Could not send magic link. Please try again.');
+    }
+  };
+
+  const completeMagicLink = async (customToken: string, isNewUser: boolean) => {
+    const cred = await signInWithCustomToken(auth, customToken);
+    await syncSessionCookie(cred.user);
+    if (isNewUser) {
+      void notifyHubSpot(cred.user, 'signup');
+      void trackRedditSignUp(cred.user);
+    }
+    return cred;
+  };
+
   const logout = async () => {
     await firebaseSignOut(auth);
     // Clear the middleware cookies so the next /dashboard request is
@@ -156,6 +192,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         login,
         signup,
         loginWithGoogle,
+        sendMagicLink,
+        completeMagicLink,
         logout,
         resetPassword,
         refreshSession,

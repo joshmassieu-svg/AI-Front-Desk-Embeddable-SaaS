@@ -84,5 +84,9 @@ service cloud.firestore {
     match /oauthClients/{docId} {
       allow read, write: if false;
     }
+
+    match /magicLinks/{docId} {
+      allow read, write: if false;
+    }
   }
 }
