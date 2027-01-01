@@ -78,6 +78,16 @@ function WidgetFrameContent() {
   const [configLoading, setConfigLoading] = useState(true);
   const [inputQuery, setInputQuery] = useState('');
   const [isTyping, setIsTyping] = useState(false);
+  const [prefersDark, setPrefersDark] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    setPrefersDark(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setPrefersDark(e.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
 
   // Live human handoff state
   const [convStatus, setConvStatus] = useState<'ai' | 'human_requested' | 'human_active' | 'resolved'>('ai');
@@ -470,7 +480,48 @@ function WidgetFrameContent() {
       ? 'Connecting to a human agent...'
       : config?.onlineStatus === 'offline'
       ? 'Currently offline'
+      : config?.onlineStatus === 'away'
+      ? 'Currently away'
       : `${siteName} Assistant`;
+
+  const statusDotColor =
+    convStatus === 'human_active'
+      ? '#10b981'
+      : convStatus === 'human_requested'
+      ? '#f59e0b'
+      : config?.onlineStatus === 'offline'
+      ? '#94a3b8'
+      : config?.onlineStatus === 'away'
+      ? '#f59e0b'
+      : '#22c55e';
+
+  const isDark = config?.theme === 'dark' || (config?.theme === 'auto' && prefersDark);
+  const cardRadius = Math.max(4, Math.min(28, Number(config?.borderRadius ?? 16)));
+  const dockRadius = Math.max(8, Math.min(28, cardRadius));
+
+  const surfaceBg = isDark ? '#0f172a' : '#ffffff';
+  const headerBg = isDark ? '#1e293b' : '#ffffff';
+  const borderCol = isDark ? '#334155' : 'rgba(0,0,0,0.08)';
+  const subtleBorder = isDark ? '#334155' : '#f1f5f9';
+  const textPrimary = isDark ? '#f8fafc' : '#0f172a';
+  const textMuted = isDark ? '#94a3b8' : '#64748b';
+  const aiBubbleBg = isDark ? '#1e293b' : '#f1f5f9';
+  const aiBubbleText = isDark ? '#f1f5f9' : '#0f172a';
+  const humanBubbleBg = isDark ? '#064e3b' : '#ecfdf5';
+  const humanBubbleText = isDark ? '#ecfdf5' : '#064e3b';
+  const humanBubbleBorder = isDark ? '#047857' : '#a7f3d0';
+  const leadCardBg = isDark ? '#1e293b' : '#f8fafc';
+  const leadCardBorder = isDark ? '#334155' : '#e2e8f0';
+  const leadInputBg = isDark ? '#0f172a' : '#ffffff';
+  const leadInputBorder = isDark ? '#475569' : '#cbd5e1';
+  const chipBg = isDark ? '#1e293b' : '#f8fafc';
+  const chipHoverBg = isDark ? '#334155' : '#f1f5f9';
+  const chipText = isDark ? '#e2e8f0' : '#334155';
+  const sendInactiveBg = isDark ? '#334155' : '#e2e8f0';
+  const sendInactiveColor = isDark ? '#94a3b8' : '#64748b';
+  const sourcePillBg = isDark ? '#0f172a' : '#ffffff';
+  const sourcePillText = isDark ? '#cbd5e1' : '#475569';
+  const codeBg = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)';
 
   return (
     <>
@@ -498,10 +549,10 @@ function WidgetFrameContent() {
         }
         .chat-card {
           flex: 1;
-          background: #ffffff;
-          border-radius: 24px;
-          box-shadow: 0 12px 32px rgba(0,0,0,0.12), 0 2px 6px rgba(0,0,0,0.06);
-          border: 1px solid rgba(0,0,0,0.08);
+          background: ${surfaceBg};
+          border-radius: ${cardRadius}px;
+          box-shadow: 0 12px 32px rgba(0,0,0,${isDark ? '0.35' : '0.12'}), 0 2px 6px rgba(0,0,0,0.06);
+          border: 1px solid ${borderCol};
           display: flex;
           flex-direction: column;
           overflow: hidden;
@@ -511,8 +562,8 @@ function WidgetFrameContent() {
           align-items: center;
           justify-content: space-between;
           padding: 14px 18px;
-          background: #ffffff;
-          border-bottom: 1px solid #f1f5f9;
+          background: ${headerBg};
+          border-bottom: 1px solid ${subtleBorder};
         }
         .agent-info { display: flex; align-items: center; gap: 10px; min-width: 0; }
         .agent-avatar {
@@ -531,15 +582,15 @@ function WidgetFrameContent() {
         }
         .agent-avatar img { width: 100%; height: 100%; object-fit: cover; }
         .agent-names { display: flex; flex-direction: column; min-width: 0; }
-        .agent-name { font-weight: 600; font-size: 15px; color: #0f172a; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .agent-title { font-size: 11px; color: #64748b; font-weight: 500; display: flex; align-items: center; gap: 5px; }
-        .status-dot { width: 7px; height: 7px; border-radius: 50%; background: ${convStatus === 'human_active' ? '#10b981' : config?.onlineStatus === 'offline' ? '#94a3b8' : '#22c55e'}; flex-shrink: 0; }
+        .agent-name { font-weight: 600; font-size: 15px; color: ${textPrimary}; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .agent-title { font-size: 11px; color: ${textMuted}; font-weight: 500; display: flex; align-items: center; gap: 5px; }
+        .status-dot { width: 7px; height: 7px; border-radius: 50%; background: ${statusDotColor}; flex-shrink: 0; }
         .header-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
         .icon-btn {
           background: transparent;
           border: none;
           cursor: pointer;
-          color: #64748b;
+          color: ${textMuted};
           padding: 6px;
           display: flex;
           align-items: center;
@@ -550,7 +601,7 @@ function WidgetFrameContent() {
           font-weight: 600;
           gap: 4px;
         }
-        .icon-btn:hover { background: #f1f5f9; color: #0f172a; }
+        .icon-btn:hover { background: ${chipHoverBg}; color: ${textPrimary}; }
         .chat-messages {
           flex: 1;
           overflow-y: auto;
@@ -565,7 +616,7 @@ function WidgetFrameContent() {
         .sender-tag {
           font-size: 10px;
           font-weight: 700;
-          color: #059669;
+          color: ${isDark ? '#34d399' : '#059669'};
           margin-bottom: 3px;
           margin-left: 4px;
           text-transform: uppercase;
@@ -580,17 +631,17 @@ function WidgetFrameContent() {
           word-break: break-word;
         }
         .bubble.user { background: ${primaryColor}; color: #ffffff; border-bottom-right-radius: 4px; }
-        .bubble.ai { background: #f1f5f9; color: #0f172a; border-bottom-left-radius: 4px; }
-        .bubble.human_agent { background: #ecfdf5; color: #064e3b; border: 1px solid #a7f3d0; border-bottom-left-radius: 4px; }
-        .msg-sources { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(15, 23, 42, 0.08); }
-        .msg-sources-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #64748b; }
-        .msg-source-pill { font-size: 11px; font-weight: 600; color: #475569; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 999px; padding: 3px 9px; text-decoration: none; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .bubble.ai { background: ${aiBubbleBg}; color: ${aiBubbleText}; border-bottom-left-radius: 4px; }
+        .bubble.human_agent { background: ${humanBubbleBg}; color: ${humanBubbleText}; border: 1px solid ${humanBubbleBorder}; border-bottom-left-radius: 4px; }
+        .msg-sources { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid ${isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15, 23, 42, 0.08)'}; }
+        .msg-sources-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: ${textMuted}; }
+        .msg-source-pill { font-size: 11px; font-weight: 600; color: ${sourcePillText}; background: ${sourcePillBg}; border: 1px solid ${leadCardBorder}; border-radius: 999px; padding: 3px 9px; text-decoration: none; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         a.msg-source-pill:hover { color: ${primaryColor}; border-color: ${primaryColor}; }
 
         /* LEAD CAPTURE CARD */
         .lead-card {
-          background: #f8fafc;
-          border: 1px solid #e2e8f0;
+          background: ${leadCardBg};
+          border: 1px solid ${leadCardBorder};
           border-radius: 16px;
           padding: 14px;
           display: flex;
@@ -599,21 +650,22 @@ function WidgetFrameContent() {
           margin-top: 4px;
         }
         .lead-card-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-        .lead-card-title { font-size: 13px; font-weight: 700; color: #0f172a; }
-        .lead-dismiss { background: none; border: none; color: #94a3b8; font-size: 11px; cursor: pointer; }
-        .lead-dismiss:hover { color: #475569; }
+        .lead-card-title { font-size: 13px; font-weight: 700; color: ${textPrimary}; }
+        .lead-dismiss { background: none; border: none; color: ${textMuted}; font-size: 11px; cursor: pointer; }
+        .lead-dismiss:hover { color: ${textPrimary}; }
         .lead-input {
           width: 100%;
           padding: 8px 11px;
           border-radius: 10px;
-          border: 1px solid #cbd5e1;
-          background: #ffffff;
+          border: 1px solid ${leadInputBorder};
+          background: ${leadInputBg};
           font-size: 13px;
-          color: #0f172a;
+          color: ${textPrimary};
           outline: none;
         }
+        .lead-input::placeholder { color: ${textMuted}; }
         .lead-input:focus { border-color: ${primaryColor}; }
-        .lead-error { font-size: 11px; color: #e11d48; font-weight: 600; }
+        .lead-error { font-size: 11px; color: #f43f5e; font-weight: 600; }
         .lead-submit {
           width: 100%;
           padding: 9px 12px;
@@ -627,23 +679,23 @@ function WidgetFrameContent() {
         }
         .lead-submit:disabled { opacity: 0.6; cursor: not-allowed; }
 
-        .typing-dots { display: flex; align-items: center; gap: 4px; padding: 12px 16px; background: #f1f5f9; border-radius: 18px; width: max-content; }
+        .typing-dots { display: flex; align-items: center; gap: 4px; padding: 12px 16px; background: ${aiBubbleBg}; border-radius: 18px; width: max-content; }
         .typing-dot { width: 6px; height: 6px; border-radius: 50%; background: #94a3b8; animation: typingBlink 1.4s infinite ease-in-out both; }
         .typing-dot:nth-child(1) { animation-delay: 0s; }
         .typing-dot:nth-child(2) { animation-delay: 0.2s; }
         .typing-dot:nth-child(3) { animation-delay: 0.4s; }
         @keyframes typingBlink { 0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; } 40% { transform: scale(1); opacity: 1; } }
 
-        .chat-footer { padding: 10px 20px; text-align: center; border-top: 1px solid #f8fafc; }
-        .powered-by { font-size: 11px; color: #94a3b8; display: inline-flex; align-items: center; justify-content: center; gap: 4px; text-decoration: none; cursor: pointer; transition: color 0.15s ease; }
-        .powered-by:hover { color: #475569; }
+        .chat-footer { padding: 10px 20px; text-align: center; border-top: 1px solid ${subtleBorder}; }
+        .powered-by { font-size: 11px; color: ${textMuted}; display: inline-flex; align-items: center; justify-content: center; gap: 4px; text-decoration: none; cursor: pointer; transition: color 0.15s ease; }
+        .powered-by:hover { color: ${textPrimary}; }
         .powered-by:hover strong { text-decoration: underline; }
 
         .input-dock {
-          background: #ffffff;
-          border-radius: 24px;
-          box-shadow: 0 12px 32px rgba(0,0,0,0.12), 0 2px 6px rgba(0,0,0,0.06);
-          border: 1px solid rgba(0,0,0,0.08);
+          background: ${surfaceBg};
+          border-radius: ${dockRadius}px;
+          box-shadow: 0 12px 32px rgba(0,0,0,${isDark ? '0.35' : '0.12'}), 0 2px 6px rgba(0,0,0,0.06);
+          border: 1px solid ${borderCol};
           padding: 10px 12px;
           display: flex;
           flex-direction: column;
@@ -651,17 +703,17 @@ function WidgetFrameContent() {
         }
         .chips-scroll { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
         .chips-scroll::-webkit-scrollbar { display: none; }
-        .chip { white-space: nowrap; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 18px; padding: 8px 14px; font-size: 13px; color: #334155; cursor: pointer; transition: background 0.15s ease; }
-        .chip:hover { background: #f1f5f9; color: #0f172a; }
+        .chip { white-space: nowrap; background: ${chipBg}; border: 1px solid ${leadCardBorder}; border-radius: 18px; padding: 8px 14px; font-size: 13px; color: ${chipText}; cursor: pointer; transition: background 0.15s ease; }
+        .chip:hover { background: ${chipHoverBg}; color: ${textPrimary}; }
         .chip:disabled { opacity: 0.5; cursor: not-allowed; }
         .input-wrapper { display: flex; align-items: center; justify-content: space-between; padding-left: 8px; }
-        .input-wrapper input { width: 100%; border: none; outline: none; font-size: 14px; color: #0f172a; background: transparent; }
-        .input-wrapper input::placeholder { color: #94a3b8; }
+        .input-wrapper input { width: 100%; border: none; outline: none; font-size: 14px; color: ${textPrimary}; background: transparent; }
+        .input-wrapper input::placeholder { color: ${textMuted}; }
         .input-wrapper input:disabled { cursor: not-allowed; opacity: 0.7; }
-        .send-btn { width: 34px; height: 34px; border-radius: 50%; background: #e2e8f0; border: none; color: #64748b; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: all 0.15s ease; }
+        .send-btn { width: 34px; height: 34px; border-radius: 50%; background: ${sendInactiveBg}; border: none; color: ${sendInactiveColor}; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: all 0.15s ease; }
         .send-btn.active { background: ${primaryColor}; color: #ffffff; }
         .send-btn:disabled { cursor: not-allowed; }
-        .send-spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(100, 116, 139, 0.3); border-top-color: #64748b; animation: sendSpin 0.7s linear infinite; }
+        .send-spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(100, 116, 139, 0.3); border-top-color: ${textMuted}; animation: sendSpin 0.7s linear infinite; }
         @keyframes sendSpin { to { transform: rotate(360deg); } }
       `}</style>
 
@@ -740,12 +792,12 @@ function WidgetFrameContent() {
                             ),
                             p: ({ children }) => <span style={{ display: 'block', marginBottom: '4px' }}>{children}</span>,
                             code: ({ children }) => (
-                              <code style={{ background: 'rgba(0,0,0,0.08)', borderRadius: '4px', padding: '1px 5px', fontSize: '12px', fontFamily: 'monospace' }}>
+                              <code style={{ background: codeBg, borderRadius: '4px', padding: '1px 5px', fontSize: '12px', fontFamily: 'monospace' }}>
                                 {children}
                               </code>
                             ),
                             pre: ({ children }) => (
-                              <pre style={{ background: 'rgba(0,0,0,0.08)', borderRadius: '6px', padding: '8px', fontSize: '12px', overflowX: 'auto', marginTop: '4px' }}>
+                              <pre style={{ background: codeBg, borderRadius: '6px', padding: '8px', fontSize: '12px', overflowX: 'auto', marginTop: '4px' }}>
                                 {children}
                               </pre>
                             ),

@@ -5,7 +5,6 @@ import {
   Palette,
   Sparkles,
   Bot,
-  MessageSquare,
   Layout,
   Sliders,
   Check,
@@ -18,33 +17,155 @@ import {
   Code2,
   Plus,
   X,
-  Copy,
-  Terminal,
-  ShieldCheck,
-  CheckCircle,
-  HelpCircle,
-  Play,
+  Loader2,
 } from 'lucide-react';
 import { useWebsite } from '@/context/website-context';
-import { TestBotDrawer } from '@/components/test-bot-drawer';
+import type { WebsiteConfig } from '@/lib/types';
 
 const colorPresets = ['#536df4', '#10b981', '#ec4899', '#8b5cf6', '#f59e0b', '#06b6d4', '#3b82f6'];
 
+interface CustomizerConfig {
+  theme: 'dark' | 'light' | 'auto';
+  primaryColor: string;
+  welcomeMessage: string;
+  botName: string;
+  botAvatar: string;
+  launcherStyle: 'circle' | 'pill' | 'bar' | 'tab';
+  launcherText: string;
+  launcherTheme: 'solid' | 'cosmic' | 'sunset' | 'ocean' | 'rainbow' | 'glass';
+  launcherAnimation: 'none' | 'pulse' | 'glow' | 'bounce' | 'float';
+  enableParticleTrail: boolean;
+  enableLoadingWaves: boolean;
+  borderRadius: number;
+  position: 'bottom-right' | 'bottom-left' | 'bottom-center';
+  launcherPlaceholder: string;
+  launcherPlaceholders: string[];
+  placeholderEffect: 'typewriter' | 'dissolve' | 'break' | 'clip' | 'vertical-slide' | 'random' | 'none';
+  placeholderSpeed: number;
+  onlineStatus: 'online' | 'offline' | 'away';
+  offlineMessage: string;
+  leadFormEnabled: boolean;
+  leadFormTitle: string;
+  leadFields: {
+    name: boolean;
+    email: boolean;
+    phone: boolean;
+    company: boolean;
+  };
+}
+
+const DEFAULT_CUSTOMIZER_CONFIG: CustomizerConfig = {
+  theme: 'dark',
+  primaryColor: '#536df4',
+  welcomeMessage: '👋 Welcome! How can I assist you today?',
+  botName: 'AI Copilot',
+  botAvatar: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=120&h=120&q=80',
+  launcherStyle: 'bar',
+  launcherText: 'Ask AI',
+  launcherTheme: 'solid',
+  launcherAnimation: 'none',
+  enableParticleTrail: false,
+  enableLoadingWaves: false,
+  borderRadius: 16,
+  position: 'bottom-right',
+  launcherPlaceholder: 'Type a question...',
+  launcherPlaceholders: [
+    'Ask me anything...',
+    'How do I get started?',
+    'What are your pricing plans?',
+    'Book a live product demo...',
+  ],
+  placeholderEffect: 'random',
+  placeholderSpeed: 3500,
+  onlineStatus: 'online',
+  offlineMessage: 'We are currently offline. Leave your email and our team will follow up!',
+  leadFormEnabled: true,
+  leadFormTitle: 'Want personalized onboarding?',
+  leadFields: { name: true, email: true, phone: false, company: true },
+};
+
+function extractCustomizerConfig(site: WebsiteConfig): CustomizerConfig {
+  return {
+    theme: site.theme || DEFAULT_CUSTOMIZER_CONFIG.theme,
+    primaryColor: site.primaryColor || DEFAULT_CUSTOMIZER_CONFIG.primaryColor,
+    welcomeMessage: site.welcomeMessage ?? DEFAULT_CUSTOMIZER_CONFIG.welcomeMessage,
+    botName: site.botName || DEFAULT_CUSTOMIZER_CONFIG.botName,
+    botAvatar: site.botAvatar ?? DEFAULT_CUSTOMIZER_CONFIG.botAvatar,
+    launcherStyle: site.launcherStyle || DEFAULT_CUSTOMIZER_CONFIG.launcherStyle,
+    launcherText: site.launcherText ?? DEFAULT_CUSTOMIZER_CONFIG.launcherText,
+    launcherTheme: site.launcherTheme || DEFAULT_CUSTOMIZER_CONFIG.launcherTheme,
+    launcherAnimation: site.launcherAnimation || DEFAULT_CUSTOMIZER_CONFIG.launcherAnimation,
+    enableParticleTrail: Boolean(site.enableParticleTrail),
+    enableLoadingWaves: Boolean(site.enableLoadingWaves),
+    borderRadius: typeof site.borderRadius === 'number' ? site.borderRadius : DEFAULT_CUSTOMIZER_CONFIG.borderRadius,
+    position: site.position || DEFAULT_CUSTOMIZER_CONFIG.position,
+    launcherPlaceholder: site.launcherPlaceholder ?? DEFAULT_CUSTOMIZER_CONFIG.launcherPlaceholder,
+    launcherPlaceholders:
+      Array.isArray(site.launcherPlaceholders) && site.launcherPlaceholders.length > 0
+        ? site.launcherPlaceholders
+        : DEFAULT_CUSTOMIZER_CONFIG.launcherPlaceholders,
+    placeholderEffect: site.placeholderEffect || DEFAULT_CUSTOMIZER_CONFIG.placeholderEffect,
+    placeholderSpeed:
+      typeof site.placeholderSpeed === 'number' && site.placeholderSpeed >= 1500
+        ? site.placeholderSpeed
+        : DEFAULT_CUSTOMIZER_CONFIG.placeholderSpeed,
+    onlineStatus: site.onlineStatus || DEFAULT_CUSTOMIZER_CONFIG.onlineStatus,
+    offlineMessage: site.offlineMessage ?? DEFAULT_CUSTOMIZER_CONFIG.offlineMessage,
+    leadFormEnabled: site.leadFormEnabled ?? DEFAULT_CUSTOMIZER_CONFIG.leadFormEnabled,
+    leadFormTitle: site.leadFormTitle ?? DEFAULT_CUSTOMIZER_CONFIG.leadFormTitle,
+    leadFields: {
+      name: site.leadFields?.name ?? true,
+      email: true,
+      phone: site.leadFields?.phone ?? false,
+      company: site.leadFields?.company ?? true,
+    },
+  };
+}
+
 function ParticleTrailCanvas({ theme, primaryColor, enabled }: { theme: string; primaryColor: string; enabled: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  
+
   useEffect(() => {
     if (!enabled) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    
+
     let animationFrameId: number;
-    let particles: any[] = [];
-    
+    const particles: Array<{
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      size: number;
+      color: string;
+      alpha: number;
+      decay: number;
+    }> = [];
+
     const parent = canvas.parentElement;
     if (!parent) return;
+
+    const spawnParticle = (x: number, y: number) => {
+      const colors = ['#ffffff'];
+      if (theme === 'cosmic') colors.push('#6366f1', '#d946ef');
+      else if (theme === 'sunset') colors.push('#f97316', '#ec4899');
+      else if (theme === 'ocean') colors.push('#14b8a6', '#3b82f6');
+      else if (theme === 'rainbow') colors.push('#ff007f', '#7f00ff', '#00f0ff');
+      else colors.push(primaryColor || '#536df4');
+
+      particles.push({
+        x: x + 50,
+        y: y + 50,
+        vx: (Math.random() - 0.5) * 1.2,
+        vy: (Math.random() - 0.5) * 1.2 - 0.6,
+        size: Math.random() * 2.5 + 1.5,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        alpha: 1,
+        decay: Math.random() * 0.015 + 0.01,
+      });
+    };
 
     const handleMouseMove = (e: MouseEvent) => {
       const r = parent.getBoundingClientRect();
@@ -54,36 +175,16 @@ function ParticleTrailCanvas({ theme, primaryColor, enabled }: { theme: string; 
         spawnParticle(x, y);
       }
     };
-    
-    parent.addEventListener('mousemove', handleMouseMove);
 
-    const spawnParticle = (x: number, y: number) => {
-      const colors = ['#ffffff'];
-      if (theme === 'cosmic') colors.push('#6366f1', '#d946ef');
-      else if (theme === 'sunset') colors.push('#f97316', '#ec4899');
-      else if (theme === 'ocean') colors.push('#14b8a6', '#3b82f6');
-      else if (theme === 'rainbow') colors.push('#ff007f', '#7f00ff', '#00f0ff');
-      else colors.push(primaryColor || '#536df4');
-      
-      particles.push({
-        x: x + 50,
-        y: y + 50,
-        vx: (Math.random() - 0.5) * 1.2,
-        vy: (Math.random() - 0.5) * 1.2 - 0.6,
-        size: Math.random() * 2.5 + 1.5,
-        color: colors[Math.floor(Math.random() * colors.length)],
-        alpha: 1,
-        decay: Math.random() * 0.015 + 0.01
-      });
-    };
+    parent.addEventListener('mousemove', handleMouseMove);
 
     let lastSpawn = 0;
     const update = (timestamp: number) => {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       const r = parent.getBoundingClientRect();
-      if (canvas.width !== r.width + 100 || canvas.height !== r.height + 100) {
-        canvas.width = r.width + 100;
-        canvas.height = r.height + 100;
+      if (canvas.width !== Math.round(r.width + 100) || canvas.height !== Math.round(r.height + 100)) {
+        canvas.width = Math.round(r.width + 100);
+        canvas.height = Math.round(r.height + 100);
       }
 
       if (timestamp - lastSpawn > 250) {
@@ -102,7 +203,7 @@ function ParticleTrailCanvas({ theme, primaryColor, enabled }: { theme: string; 
         }
         ctx.save();
         ctx.globalAlpha = p.alpha;
-        
+
         const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size);
         grad.addColorStop(0, '#ffffff');
         grad.addColorStop(0.3, p.color);
@@ -116,7 +217,7 @@ function ParticleTrailCanvas({ theme, primaryColor, enabled }: { theme: string; 
       }
       animationFrameId = requestAnimationFrame(update);
     };
-    
+
     animationFrameId = requestAnimationFrame(update);
 
     return () => {
@@ -142,17 +243,51 @@ function ParticleTrailCanvas({ theme, primaryColor, enabled }: { theme: string; 
   );
 }
 
+function WavesOverlay({ enabled }: { enabled: boolean }) {
+  if (!enabled) return null;
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        bottom: 0,
+        left: 0,
+        width: '100%',
+        height: '100%',
+        overflow: 'hidden',
+        borderRadius: 'inherit',
+        pointerEvents: 'none',
+        zIndex: 1,
+        opacity: 0.35,
+      }}
+    >
+      <svg
+        viewBox="0 0 120 28"
+        preserveAspectRatio="none"
+        style={{ position: 'absolute', bottom: 0, left: 0, width: '200%', height: '100%' }}
+      >
+        <path d="M0 15 Q 30 0, 60 15 T 120 15 L 120 28 L 0 28 Z" className="mock-wave-1" fill="rgba(255,255,255,0.3)" />
+        <path d="M0 18 Q 30 5, 60 18 T 120 18 L 120 28 L 0 28 Z" className="mock-wave-2" fill="rgba(255,255,255,0.4)" />
+      </svg>
+    </div>
+  );
+}
+
 function RotatingPlaceholderPreview({
   placeholders,
   effect = 'random',
   speed = 3500,
   fallback = 'Ask AI anything...',
+  textClassName = 'text-slate-300',
+  caretColor = '#536df4',
 }: {
   placeholders?: string[];
   effect?: string;
   speed?: number;
   fallback?: string;
+  textClassName?: string;
+  caretColor?: string;
 }) {
+  const listKey = (placeholders && placeholders.length > 0 ? placeholders : [fallback]).join('||');
   const list = placeholders && placeholders.length > 0 ? placeholders : [fallback];
   const [currentIndex, setCurrentIndex] = useState(0);
   const [displayText, setDisplayText] = useState(list[0] || fallback);
@@ -162,20 +297,32 @@ function RotatingPlaceholderPreview({
   useEffect(() => {
     setCurrentIndex(0);
     setDisplayText(list[0] || fallback);
-  }, [list.join('||')]);
+    setAnimClass('');
+    setIsTypingCaret(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listKey, fallback]);
 
   useEffect(() => {
     if (effect === 'none' || list.length <= 1) {
       setDisplayText(list[0] || fallback);
       setAnimClass('');
+      setIsTypingCaret(false);
       return;
     }
 
-    const allEffects = ['typewriter', 'dissolve', 'break', 'clip', 'vertical-slide'];
-    let timer: NodeJS.Timeout;
+    const allEffects = ['typewriter', 'dissolve', 'clip', 'vertical-slide'];
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let caretTimer: ReturnType<typeof setTimeout> | null = null;
+    let cancelled = false;
 
     const runNext = () => {
-      const activeEffect = effect === 'random' ? allEffects[Math.floor(Math.random() * allEffects.length)] : effect;
+      if (cancelled) return;
+      const activeEffect =
+        effect === 'random'
+          ? allEffects[Math.floor(Math.random() * allEffects.length)]
+          : effect === 'break'
+          ? 'dissolve'
+          : effect;
       const nextIdx = (currentIndex + 1) % list.length;
       const targetText = list[nextIdx] || fallback;
 
@@ -185,6 +332,7 @@ function RotatingPlaceholderPreview({
         setIsTypingCaret(true);
 
         const typeDelete = () => {
+          if (cancelled) return;
           if (charIdx > 0) {
             charIdx--;
             setDisplayText(currText.substring(0, charIdx));
@@ -192,14 +340,16 @@ function RotatingPlaceholderPreview({
           } else {
             let addIdx = 0;
             const typeAdd = () => {
+              if (cancelled) return;
               if (addIdx <= targetText.length) {
                 setDisplayText(targetText.substring(0, addIdx));
                 addIdx++;
                 timer = setTimeout(typeAdd, 45);
               } else {
+                caretTimer = setTimeout(() => {
+                  if (!cancelled) setIsTypingCaret(false);
+                }, 300);
                 setCurrentIndex(nextIdx);
-                setTimeout(() => setIsTypingCaret(false), 300);
-                timer = setTimeout(runNext, speed);
               }
             };
             typeAdd();
@@ -207,71 +357,133 @@ function RotatingPlaceholderPreview({
         };
         typeDelete();
       } else {
-        setAnimClass('ph-effect-dissolve-out');
+        const outClass =
+          activeEffect === 'clip'
+            ? 'ph-effect-clip-out'
+            : activeEffect === 'vertical-slide'
+            ? 'ph-effect-slide-out'
+            : 'ph-effect-dissolve-out';
+        const inClass =
+          activeEffect === 'clip'
+            ? 'ph-effect-clip-in'
+            : activeEffect === 'vertical-slide'
+            ? 'ph-effect-slide-in'
+            : 'ph-effect-dissolve-in';
+        const duration = activeEffect === 'vertical-slide' ? 350 : 400;
+
+        setAnimClass(outClass);
         timer = setTimeout(() => {
-          setCurrentIndex(nextIdx);
+          if (cancelled) return;
           setDisplayText(targetText);
-          setAnimClass('ph-effect-dissolve-in');
+          setAnimClass(inClass);
           timer = setTimeout(() => {
+            if (cancelled) return;
             setAnimClass('');
-            timer = setTimeout(runNext, speed);
-          }, 400);
-        }, 400);
+            setCurrentIndex(nextIdx);
+          }, duration);
+        }, duration);
       }
     };
 
     timer = setTimeout(runNext, speed);
 
-    return () => clearTimeout(timer);
-  }, [currentIndex, list, effect, speed]);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      if (caretTimer) clearTimeout(caretTimer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentIndex, listKey, effect, speed, fallback]);
 
   return (
-    <span className={`truncate flex-1 text-[11px] relative z-10 text-slate-700 ${animClass}`}>
+    <span className={`truncate flex-1 text-[11px] relative z-10 ${textClassName} ${animClass}`}>
       {displayText}
-      {isTypingCaret && <span className="inline-block w-0.5 h-3 bg-brand-600 ml-0.5 animate-pulse align-middle" />}
+      {isTypingCaret && (
+        <span
+          className="inline-block w-0.5 h-3 ml-0.5 animate-pulse align-middle"
+          style={{ backgroundColor: caretColor }}
+        />
+      )}
     </span>
   );
 }
 
+function getLauncherThemeStyles(theme: CustomizerConfig['launcherTheme'], primaryColor: string) {
+  switch (theme) {
+    case 'cosmic':
+      return {
+        buttonStyle: { background: 'linear-gradient(135deg, #6366f1, #d946ef)' } as React.CSSProperties,
+        buttonClass: '',
+        barStyle: { backgroundColor: '#0b0d19', borderColor: '#6366f1' } as React.CSSProperties,
+        barBtnStyle: { background: 'linear-gradient(135deg, #6366f1, #d946ef)' } as React.CSSProperties,
+        sparkleColor: '#d946ef',
+        glowColor: '#d946ef',
+      };
+    case 'sunset':
+      return {
+        buttonStyle: { background: 'linear-gradient(135deg, #f97316, #ec4899)' } as React.CSSProperties,
+        buttonClass: '',
+        barStyle: { backgroundColor: '#190d14', borderColor: '#ec4899' } as React.CSSProperties,
+        barBtnStyle: { background: 'linear-gradient(135deg, #f97316, #ec4899)' } as React.CSSProperties,
+        sparkleColor: '#f97316',
+        glowColor: '#ec4899',
+      };
+    case 'ocean':
+      return {
+        buttonStyle: { background: 'linear-gradient(135deg, #14b8a6, #3b82f6)' } as React.CSSProperties,
+        buttonClass: '',
+        barStyle: { backgroundColor: '#081720', borderColor: '#14b8a6' } as React.CSSProperties,
+        barBtnStyle: { background: 'linear-gradient(135deg, #14b8a6, #3b82f6)' } as React.CSSProperties,
+        sparkleColor: '#14b8a6',
+        glowColor: '#3b82f6',
+      };
+    case 'rainbow':
+      return {
+        buttonStyle: {} as React.CSSProperties,
+        buttonClass: 'mock-rainbow-bg',
+        barStyle: { backgroundColor: '#110c1e', borderColor: '#7f00ff' } as React.CSSProperties,
+        barBtnStyle: {} as React.CSSProperties,
+        barBtnClass: 'mock-rainbow-bg',
+        sparkleColor: '#00f0ff',
+        glowColor: '#7f00ff',
+      };
+    case 'glass':
+      return {
+        buttonStyle: {
+          backgroundColor: 'rgba(15, 23, 42, 0.72)',
+          backdropFilter: 'blur(12px)',
+          border: '1px solid rgba(255, 255, 255, 0.25)',
+        } as React.CSSProperties,
+        buttonClass: '',
+        barStyle: {
+          backgroundColor: 'rgba(15, 23, 42, 0.72)',
+          backdropFilter: 'blur(12px)',
+          borderColor: 'rgba(255, 255, 255, 0.25)',
+        } as React.CSSProperties,
+        barBtnStyle: { backgroundColor: primaryColor } as React.CSSProperties,
+        sparkleColor: primaryColor,
+        glowColor: 'rgba(255, 255, 255, 0.5)',
+      };
+    default:
+      return {
+        buttonStyle: { backgroundColor: primaryColor } as React.CSSProperties,
+        buttonClass: '',
+        barStyle: { backgroundColor: '#0f172a', borderColor: 'rgba(255, 255, 255, 0.16)' } as React.CSSProperties,
+        barBtnStyle: { backgroundColor: primaryColor } as React.CSSProperties,
+        sparkleColor: primaryColor,
+        glowColor: primaryColor,
+      };
+  }
+}
+
 export default function CustomizerPage() {
-  const { currentSite, currentSiteId, updateWebsite } = useWebsite();
+  const { currentSite, currentSiteId, isLoading, updateWebsite } = useWebsite();
   const [activeTab, setActiveTab] = useState<'appearance' | 'launcher' | 'behavior' | 'identity' | 'leadForm'>('appearance');
   const [newPlaceholder, setNewPlaceholder] = useState('');
   const [copiedSnippet, setCopiedSnippet] = useState(false);
-  const [showTestBench, setShowTestBench] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
 
-  const [config, setConfig] = useState({
-    name: 'Flowdexx Assistant',
-    theme: 'dark' as 'dark' | 'light' | 'auto',
-    primaryColor: '#536df4',
-    welcomeMessage: '👋 Welcome to Flowdexx! How can I assist your business today?',
-    botName: 'Flowdexx Copilot',
-    launcherStyle: 'bar' as 'circle' | 'pill' | 'bar' | 'tab',
-    launcherText: 'Ask AI anything...',
-    launcherTheme: 'solid' as 'solid' | 'cosmic' | 'sunset' | 'ocean' | 'rainbow' | 'glass',
-    launcherAnimation: 'none' as 'none' | 'pulse' | 'glow' | 'bounce' | 'float',
-    enableParticleTrail: false,
-    enableLoadingWaves: false,
-    borderRadius: 16,
-    launcherIcon: 'sparkles' as 'chat' | 'sparkles' | 'message' | 'headset',
-    botAvatar: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=120&h=120&q=80',
-    position: 'bottom-right' as 'bottom-right' | 'bottom-left' | 'bottom-center',
-    launcherPlaceholder: 'Type a question...',
-    launcherPlaceholders: [
-      'Ask me anything...',
-      'How do I get started?',
-      'What are your pricing plans?',
-      'Book a live product demo...'
-    ],
-    placeholderEffect: 'random' as 'typewriter' | 'dissolve' | 'break' | 'clip' | 'vertical-slide' | 'random' | 'none',
-    placeholderSpeed: 3500,
-    onlineStatus: 'online' as 'online' | 'offline' | 'away',
-    offlineMessage: 'We are currently offline. Leave your email and our team will follow up!',
-    leadFormEnabled: true,
-    leadFormTitle: 'Want personalized onboarding?',
-    customCss: '',
-  });
-
+  const [config, setConfig] = useState<CustomizerConfig>(DEFAULT_CUSTOMIZER_CONFIG);
   const [saving, setSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -279,38 +491,93 @@ export default function CustomizerPage() {
 
   useEffect(() => {
     if (currentSite && currentSite.id) {
-      setConfig(prev => ({
-        ...prev,
-        ...currentSite
-      }));
+      setConfig(extractCustomizerConfig(currentSite));
+      setAvatarFailed(false);
     }
   }, [currentSite]);
 
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [config.botAvatar]);
+
   const handleSave = async () => {
-    if (!currentSiteId) return;
+    if (!currentSiteId || !currentSite) {
+      setSaveError('Please select or create a website first.');
+      return;
+    }
     setSaving(true);
     setSaveError(null);
+    setSavedSuccess(false);
     try {
-      await updateWebsite(config as any);
+      await updateWebsite(config);
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 3000);
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      // PAIN POINT (fixed): previously failed completely silently — the
-      // spinner would just stop with no sign the widget wasn't actually
-      // updated.
-      setSaveError('Could not save your changes. Please try again.');
+      setSaveError(err?.message || 'Could not save your changes. Please try again.');
     } finally {
       setSaving(false);
     }
   };
 
-  const copyEmbedSnippet = () => {
-    const snippet = `<script src="${window.location.origin}/embed.js" data-website-id="${currentSiteId || 'site_default'}" async></script>`;
-    navigator.clipboard.writeText(snippet);
-    setCopiedSnippet(true);
-    setTimeout(() => setCopiedSnippet(false), 2500);
+  const handleResetDefaults = () => {
+    setConfig({
+      ...DEFAULT_CUSTOMIZER_CONFIG,
+      leadFields: { ...DEFAULT_CUSTOMIZER_CONFIG.leadFields },
+      launcherPlaceholders: [...DEFAULT_CUSTOMIZER_CONFIG.launcherPlaceholders],
+    });
+    setSaveError(null);
+    setSavedSuccess(false);
   };
+
+  const copyEmbedSnippet = async () => {
+    const siteId = currentSite?.id || currentSiteId || 'site_default';
+    const snippet = `<script src="${window.location.origin}/embed.js" data-website-id="${siteId}" async></script>`;
+    try {
+      await navigator.clipboard.writeText(snippet);
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('flowdexx_embed_copied', 'true');
+      }
+      setCopiedSnippet(true);
+      setTimeout(() => setCopiedSnippet(false), 2500);
+    } catch {
+      setSaveError('Could not copy to clipboard. You can copy it from the Embed Snippet page.');
+    }
+  };
+
+  if (isLoading && !currentSite) {
+    return (
+      <div className="max-w-7xl mx-auto py-24 flex flex-col items-center justify-center text-slate-500 gap-3 font-sans">
+        <Loader2 className="w-6 h-6 text-brand-600 animate-spin" />
+        <p className="text-xs font-semibold">Loading your widget settings...</p>
+      </div>
+    );
+  }
+
+  const isDarkPreview = config.theme === 'dark';
+  const themeStyles = getLauncherThemeStyles(config.launcherTheme, config.primaryColor);
+  const previewGreeting =
+    config.onlineStatus === 'offline' && config.offlineMessage.trim()
+      ? config.offlineMessage
+      : config.welcomeMessage;
+  const previewStatusDot =
+    config.onlineStatus === 'offline'
+      ? 'bg-slate-400'
+      : config.onlineStatus === 'away'
+      ? 'bg-amber-400'
+      : 'bg-emerald-500 animate-pulse';
+  const previewStatusText =
+    config.onlineStatus === 'offline'
+      ? 'Currently Offline'
+      : config.onlineStatus === 'away'
+      ? 'Currently Away'
+      : 'AI Online';
+  const previewStatusTextColor =
+    config.onlineStatus === 'offline'
+      ? 'text-slate-400'
+      : config.onlineStatus === 'away'
+      ? 'text-amber-500'
+      : 'text-emerald-500';
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto font-sans pb-16">
@@ -321,38 +588,13 @@ export default function CustomizerPage() {
             <Palette className="w-5 h-5 text-brand-600" /> Widget Customizer
           </h2>
           <p className="text-slate-500 text-xs mt-0.5">
-            Design your embeddable AI assistant widget and preview changes live across 3 dedicated columns.
+            Design your embeddable AI assistant widget and preview changes live before publishing.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <button
-            onClick={() => setConfig({
-              name: 'Flowdexx Assistant',
-              theme: 'dark',
-              primaryColor: '#536df4',
-              welcomeMessage: '👋 Welcome to Flowdexx! How can I assist your business today?',
-              botName: 'Flowdexx Copilot',
-              launcherStyle: 'bar',
-              launcherText: 'Ask AI anything...',
-              launcherTheme: 'solid',
-              launcherAnimation: 'none',
-              enableParticleTrail: false,
-              enableLoadingWaves: false,
-              borderRadius: 16,
-              launcherIcon: 'sparkles',
-              botAvatar: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=120&h=120&q=80',
-              position: 'bottom-right',
-              launcherPlaceholder: 'Type a question...',
-              launcherPlaceholders: ['Ask me anything...', 'How do I get started?', 'What are your pricing plans?'],
-              placeholderEffect: 'random',
-              placeholderSpeed: 3500,
-              onlineStatus: 'online',
-              offlineMessage: 'We are currently offline. Leave your email and our team will follow up!',
-              leadFormEnabled: true,
-              leadFormTitle: 'Want personalized onboarding?',
-              customCss: '',
-            })}
+            onClick={handleResetDefaults}
             className="px-3.5 py-2 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition flex items-center gap-1.5 shadow-sm cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" /> Reset Defaults
@@ -362,16 +604,28 @@ export default function CustomizerPage() {
             onClick={copyEmbedSnippet}
             className="px-3.5 py-2 text-xs font-semibold text-brand-700 bg-brand-50 border border-brand-200 hover:bg-brand-100 rounded-xl transition flex items-center gap-1.5 shadow-sm cursor-pointer"
           >
-            {copiedSnippet ? <><Check className="w-3.5 h-3.5 text-emerald-600" /> Copied Code!</> : <><Code2 className="w-3.5 h-3.5" /> Copy Snippet</>}
+            {copiedSnippet ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-emerald-600" /> Copied Code!
+              </>
+            ) : (
+              <>
+                <Code2 className="w-3.5 h-3.5" /> Copy Snippet
+              </>
+            )}
           </button>
 
           <div className="flex flex-col items-end gap-1.5">
             <button
               onClick={handleSave}
-              disabled={saving}
+              disabled={saving || isLoading}
               className="px-5 py-2 text-xs font-bold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-xl shadow-sm transition flex items-center gap-2 cursor-pointer"
             >
-              {saving ? 'Saving...' : savedSuccess ? '✓ Saved Live!' : <><Save className="w-4 h-4" /> Save & Publish</>}
+              {saving ? 'Saving...' : savedSuccess ? '✓ Saved Live!' : (
+                <>
+                  <Save className="w-4 h-4" /> Save & Publish
+                </>
+              )}
             </button>
             {saveError && (
               <span className="text-[11px] font-semibold text-rose-600">{saveError}</span>
@@ -384,7 +638,6 @@ export default function CustomizerPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* ================= COLUMN 1: LEFT NAV (3 COLS) ================= */}
         <div className="lg:col-span-3 space-y-5">
-          {/* Section Navigation Tabs */}
           <div className="glass-panel p-3 rounded-2xl border border-slate-200 bg-white shadow-sm space-y-1">
             <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider px-3 py-1.5 mb-1">
               Customize Sections
@@ -401,7 +654,7 @@ export default function CustomizerPage() {
               return (
                 <button
                   key={tab.id}
-                  onClick={() => setActiveTab(tab.id as any)}
+                  onClick={() => setActiveTab(tab.id as typeof activeTab)}
                   className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition text-left ${
                     isActive
                       ? 'bg-[#FFFFE0] text-amber-900 border border-amber-300 shadow-xs'
@@ -417,7 +670,7 @@ export default function CustomizerPage() {
         </div>
 
         {/* ================= COLUMN 2: CENTER HERO LIVE PREVIEW CANVAS (5 COLS) ================= */}
-        <div className="lg:col-span-5 sticky top-20">
+        <div className="lg:col-span-5 lg:sticky lg:top-6">
           <div className="glass-panel p-5 rounded-2xl border border-slate-200 bg-white shadow-sm flex flex-col items-center">
             {/* Viewport Header Bar */}
             <div className="w-full flex items-center justify-between mb-3 border-b border-slate-100 pb-3">
@@ -460,7 +713,7 @@ export default function CustomizerPage() {
                   <div className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
                 </div>
                 <div className="flex-1 bg-slate-100 px-3 py-1 rounded-md text-[11px] text-slate-500 text-center truncate border border-slate-200 font-mono">
-                  https://flowdexx.com/demo
+                  https://{currentSite?.domain || 'yourwebsite.com'}
                 </div>
               </div>
 
@@ -478,7 +731,9 @@ export default function CustomizerPage() {
               {/* Widget Frame Component Mock inside Host Viewport */}
               <div
                 className={`absolute bottom-4 ${
-                  config.position === 'bottom-left'
+                  previewTab === 'mobile'
+                    ? 'inset-x-3 items-center'
+                    : config.position === 'bottom-left'
                     ? 'left-4 items-start'
                     : config.position === 'bottom-center'
                     ? 'left-1/2 -translate-x-1/2 items-center'
@@ -487,11 +742,13 @@ export default function CustomizerPage() {
               >
                 {/* Chat Panel Box */}
                 <div
-                  className="w-[310px] h-[410px] mb-3 flex flex-col overflow-hidden shadow-2xl border transition-all"
+                  className={`${
+                    previewTab === 'mobile' ? 'w-full max-w-[290px] h-[395px]' : 'w-[300px] h-[410px]'
+                  } mb-3 flex flex-col overflow-hidden shadow-2xl border transition-all`}
                   style={{
-                    backgroundColor: config.theme === 'dark' ? '#0f172a' : '#ffffff',
-                    color: config.theme === 'dark' ? '#f8fafc' : '#0f172a',
-                    borderColor: config.theme === 'dark' ? '#334155' : '#e2e8f0',
+                    backgroundColor: isDarkPreview ? '#0f172a' : '#ffffff',
+                    color: isDarkPreview ? '#f8fafc' : '#0f172a',
+                    borderColor: isDarkPreview ? '#334155' : '#e2e8f0',
                     borderRadius: `${config.borderRadius}px`,
                   }}
                 >
@@ -499,21 +756,32 @@ export default function CustomizerPage() {
                   <div
                     className="p-3 border-b flex items-center justify-between"
                     style={{
-                      backgroundColor: config.theme === 'dark' ? '#1e293b' : '#f8fafc',
-                      borderColor: config.theme === 'dark' ? '#334155' : '#e2e8f0',
+                      backgroundColor: isDarkPreview ? '#1e293b' : '#f8fafc',
+                      borderColor: isDarkPreview ? '#334155' : '#e2e8f0',
                     }}
                   >
-                    <div className="flex items-center gap-2">
-                      <img
-                        src={config.botAvatar}
-                        alt="Avatar"
-                        className="w-7 h-7 rounded-full object-cover border-2"
-                        style={{ borderColor: config.primaryColor }}
-                      />
-                      <div>
-                        <div className="text-xs font-bold">{config.botName}</div>
-                        <div className="flex items-center gap-1 text-[10px] text-emerald-500 font-semibold">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> AI Online
+                    <div className="flex items-center gap-2 min-w-0">
+                      {config.botAvatar && !avatarFailed ? (
+                        <img
+                          src={config.botAvatar}
+                          alt={config.botName}
+                          onError={() => setAvatarFailed(true)}
+                          className="w-7 h-7 rounded-full object-cover border-2 shrink-0"
+                          style={{ borderColor: config.primaryColor }}
+                        />
+                      ) : (
+                        <div
+                          className="w-7 h-7 rounded-full flex items-center justify-center text-white shrink-0"
+                          style={{ backgroundColor: config.primaryColor }}
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold truncate">{config.botName || 'AI Assistant'}</div>
+                        <div className={`flex items-center gap-1 text-[10px] font-semibold ${previewStatusTextColor}`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${previewStatusDot}`} />
+                          {previewStatusText}
                         </div>
                       </div>
                     </div>
@@ -524,32 +792,74 @@ export default function CustomizerPage() {
                     <div
                       className="p-3 rounded-xl max-w-[88%] border text-xs leading-relaxed"
                       style={{
-                        backgroundColor: config.theme === 'dark' ? '#1e293b' : '#f1f5f9',
-                        borderColor: config.theme === 'dark' ? '#334155' : '#cbd5e1',
+                        backgroundColor: isDarkPreview ? '#1e293b' : '#f1f5f9',
+                        borderColor: isDarkPreview ? '#334155' : '#cbd5e1',
                       }}
                     >
-                      {config.welcomeMessage}
+                      {previewGreeting}
                     </div>
 
                     {config.leadFormEnabled && (
                       <div
                         className="p-3 rounded-xl border space-y-2"
                         style={{
-                          backgroundColor: config.theme === 'dark' ? '#1e293b' : '#f8fafc',
+                          backgroundColor: isDarkPreview ? '#1e293b' : '#f8fafc',
                           borderColor: `${config.primaryColor}55`,
                         }}
                       >
                         <div className="font-semibold text-[11px]">{config.leadFormTitle}</div>
+                        {config.leadFields.name && (
+                          <input
+                            disabled
+                            placeholder="Your name"
+                            className="w-full px-2 py-1 rounded border text-[10px]"
+                            style={{
+                              backgroundColor: isDarkPreview ? '#0f172a' : '#ffffff',
+                              borderColor: isDarkPreview ? '#475569' : '#cbd5e1',
+                              color: isDarkPreview ? '#f8fafc' : '#0f172a',
+                            }}
+                          />
+                        )}
                         <input
                           disabled
-                          placeholder="Your Email Address..."
-                          className="w-full px-2 py-1 rounded bg-slate-100 border border-slate-200 text-[10px]"
+                          placeholder="Email address *"
+                          className="w-full px-2 py-1 rounded border text-[10px]"
+                          style={{
+                            backgroundColor: isDarkPreview ? '#0f172a' : '#ffffff',
+                            borderColor: isDarkPreview ? '#475569' : '#cbd5e1',
+                            color: isDarkPreview ? '#f8fafc' : '#0f172a',
+                          }}
                         />
+                        {config.leadFields.phone && (
+                          <input
+                            disabled
+                            placeholder="Phone number"
+                            className="w-full px-2 py-1 rounded border text-[10px]"
+                            style={{
+                              backgroundColor: isDarkPreview ? '#0f172a' : '#ffffff',
+                              borderColor: isDarkPreview ? '#475569' : '#cbd5e1',
+                              color: isDarkPreview ? '#f8fafc' : '#0f172a',
+                            }}
+                          />
+                        )}
+                        {config.leadFields.company && (
+                          <input
+                            disabled
+                            placeholder="Company"
+                            className="w-full px-2 py-1 rounded border text-[10px]"
+                            style={{
+                              backgroundColor: isDarkPreview ? '#0f172a' : '#ffffff',
+                              borderColor: isDarkPreview ? '#475569' : '#cbd5e1',
+                              color: isDarkPreview ? '#f8fafc' : '#0f172a',
+                            }}
+                          />
+                        )}
                         <button
+                          type="button"
                           className="w-full py-1 rounded font-bold text-[11px] text-white shadow-xs"
                           style={{ backgroundColor: config.primaryColor }}
                         >
-                          Submit Info
+                          Send Details
                         </button>
                       </div>
                     )}
@@ -559,14 +869,19 @@ export default function CustomizerPage() {
                   <div
                     className="p-2 border-t flex gap-2"
                     style={{
-                      backgroundColor: config.theme === 'dark' ? '#1e293b' : '#f8fafc',
-                      borderColor: config.theme === 'dark' ? '#334155' : '#e2e8f0',
+                      backgroundColor: isDarkPreview ? '#1e293b' : '#f8fafc',
+                      borderColor: isDarkPreview ? '#334155' : '#e2e8f0',
                     }}
                   >
                     <input
                       disabled
                       placeholder="Ask a question..."
-                      className="flex-1 px-3 py-1 rounded-full border text-xs bg-slate-100"
+                      className="flex-1 px-3 py-1 rounded-full border text-xs"
+                      style={{
+                        backgroundColor: isDarkPreview ? '#0f172a' : '#ffffff',
+                        borderColor: isDarkPreview ? '#475569' : '#e2e8f0',
+                        color: isDarkPreview ? '#f8fafc' : '#0f172a',
+                      }}
                     />
                     <div
                       className="w-7 h-7 rounded-full flex items-center justify-center text-white shadow-xs shrink-0"
@@ -578,50 +893,81 @@ export default function CustomizerPage() {
                 </div>
 
                 {/* Floating Launcher Variant Mock */}
-                <div className={`launcher-animation-wrap mock-anim-${config.launcherAnimation || 'none'}`}>
+                <div
+                  className={`launcher-animation-wrap mock-anim-${config.launcherAnimation || 'none'}`}
+                  style={{ '--mock-glow-color': themeStyles.glowColor } as React.CSSProperties}
+                >
                   {config.launcherStyle === 'bar' ? (
                     <div
-                      className={`w-[270px] h-10 rounded-full bg-white text-slate-800 border border-slate-200 px-3 flex items-center gap-2 text-xs shadow-sm relative overflow-hidden`}
-                      style={{
-                        borderColor: config.launcherTheme === 'solid' ? config.primaryColor : undefined,
-                      }}
+                      className={`${
+                        previewTab === 'mobile' ? 'w-[250px]' : 'w-[270px]'
+                      } h-10 rounded-full text-slate-200 border px-3 flex items-center gap-2 text-xs shadow-lg relative overflow-hidden`}
+                      style={themeStyles.barStyle}
                     >
-                      <ParticleTrailCanvas theme={config.launcherTheme} primaryColor={config.primaryColor} enabled={config.enableParticleTrail} />
-                      <Sparkles className="w-4 h-4 text-brand-600 shrink-0 relative z-10" />
+                      <WavesOverlay enabled={config.enableLoadingWaves} />
+                      <ParticleTrailCanvas
+                        theme={config.launcherTheme}
+                        primaryColor={config.primaryColor}
+                        enabled={config.enableParticleTrail}
+                      />
+                      <Sparkles
+                        className="w-4 h-4 shrink-0 relative z-10"
+                        style={{ color: themeStyles.sparkleColor }}
+                      />
                       <RotatingPlaceholderPreview
                         placeholders={config.launcherPlaceholders}
                         effect={config.placeholderEffect}
                         speed={config.placeholderSpeed}
                         fallback={config.launcherPlaceholder || 'Ask me anything...'}
+                        textClassName="text-slate-300"
+                        caretColor={themeStyles.sparkleColor}
                       />
                       <div
-                        className="w-6 h-6 rounded-full flex items-center justify-center text-white text-[10px] relative z-10 shrink-0"
-                        style={{ backgroundColor: config.primaryColor }}
+                        className={`w-6 h-6 rounded-full flex items-center justify-center text-white text-[10px] relative z-10 shrink-0 ${themeStyles.barBtnClass || ''}`}
+                        style={themeStyles.barBtnStyle}
                       >
                         ➔
                       </div>
                     </div>
                   ) : config.launcherStyle === 'pill' ? (
                     <div
-                      className={`px-4 py-2 rounded-full text-white font-semibold text-xs flex items-center gap-2 shadow-sm cursor-pointer relative overflow-hidden`}
-                      style={{ backgroundColor: config.primaryColor }}
+                      className={`px-4 py-2 rounded-full text-white font-semibold text-xs flex items-center gap-2 shadow-md cursor-pointer relative overflow-hidden ${themeStyles.buttonClass}`}
+                      style={themeStyles.buttonStyle}
                     >
+                      <WavesOverlay enabled={config.enableLoadingWaves} />
+                      <ParticleTrailCanvas
+                        theme={config.launcherTheme}
+                        primaryColor={config.primaryColor}
+                        enabled={config.enableParticleTrail}
+                      />
                       <Sparkles className="w-4 h-4 relative z-10" />
                       <span className="relative z-10">{config.launcherText || 'Ask AI'}</span>
                     </div>
                   ) : config.launcherStyle === 'tab' ? (
                     <div
-                      className={`px-4 py-1.5 rounded-t-xl text-white font-semibold text-xs flex items-center gap-1.5 shadow-md cursor-pointer relative overflow-hidden`}
-                      style={{ backgroundColor: config.primaryColor }}
+                      className={`px-4 py-1.5 rounded-t-xl text-white font-semibold text-xs flex items-center gap-1.5 shadow-md cursor-pointer relative overflow-hidden ${themeStyles.buttonClass}`}
+                      style={themeStyles.buttonStyle}
                     >
+                      <WavesOverlay enabled={config.enableLoadingWaves} />
+                      <ParticleTrailCanvas
+                        theme={config.launcherTheme}
+                        primaryColor={config.primaryColor}
+                        enabled={config.enableParticleTrail}
+                      />
                       <Sparkles className="w-3.5 h-3.5 relative z-10" />
                       <span className="relative z-10">{config.launcherText || 'Need Help?'}</span>
                     </div>
                   ) : (
                     <div
-                      className={`w-11 h-11 rounded-full flex items-center justify-center text-white shadow-md cursor-pointer relative overflow-hidden`}
-                      style={{ backgroundColor: config.primaryColor }}
+                      className={`w-11 h-11 rounded-full flex items-center justify-center text-white shadow-md cursor-pointer relative overflow-hidden ${themeStyles.buttonClass}`}
+                      style={themeStyles.buttonStyle}
                     >
+                      <WavesOverlay enabled={config.enableLoadingWaves} />
+                      <ParticleTrailCanvas
+                        theme={config.launcherTheme}
+                        primaryColor={config.primaryColor}
+                        enabled={config.enableParticleTrail}
+                      />
                       <Sparkles className="w-5 h-5 relative z-10" />
                     </div>
                   )}
@@ -640,11 +986,31 @@ export default function CustomizerPage() {
                 Selected Settings Panel
               </span>
               <h3 className="text-base font-bold text-slate-900 capitalize flex items-center gap-2">
-                {activeTab === 'appearance' && <><Palette className="w-4 h-4 text-brand-600" /> Appearance & Colors</>}
-                {activeTab === 'launcher' && <><Layout className="w-4 h-4 text-brand-600" /> Launcher & Placeholders</>}
-                {activeTab === 'behavior' && <><Sliders className="w-4 h-4 text-brand-600" /> Online Behavior</>}
-                {activeTab === 'identity' && <><Bot className="w-4 h-4 text-brand-600" /> Bot Identity & Greeting</>}
-                {activeTab === 'leadForm' && <><Sparkles className="w-4 h-4 text-purple-600" /> Lead Capture Settings</>}
+                {activeTab === 'appearance' && (
+                  <>
+                    <Palette className="w-4 h-4 text-brand-600" /> Appearance & Colors
+                  </>
+                )}
+                {activeTab === 'launcher' && (
+                  <>
+                    <Layout className="w-4 h-4 text-brand-600" /> Launcher & Effects
+                  </>
+                )}
+                {activeTab === 'behavior' && (
+                  <>
+                    <Sliders className="w-4 h-4 text-brand-600" /> Online Behavior
+                  </>
+                )}
+                {activeTab === 'identity' && (
+                  <>
+                    <Bot className="w-4 h-4 text-brand-600" /> Bot Identity & Greeting
+                  </>
+                )}
+                {activeTab === 'leadForm' && (
+                  <>
+                    <Sparkles className="w-4 h-4 text-purple-600" /> Lead Capture Settings
+                  </>
+                )}
               </h3>
             </div>
 
@@ -714,7 +1080,7 @@ export default function CustomizerPage() {
                     min="4"
                     max="24"
                     value={config.borderRadius}
-                    onChange={(e) => setConfig({ ...config, borderRadius: parseInt(e.target.value) })}
+                    onChange={(e) => setConfig({ ...config, borderRadius: parseInt(e.target.value, 10) })}
                     className="w-full accent-brand-600 bg-slate-100 h-1.5 rounded-lg cursor-pointer"
                   />
                 </div>
@@ -736,7 +1102,7 @@ export default function CustomizerPage() {
                     ].map((st) => (
                       <button
                         key={st.id}
-                        onClick={() => setConfig({ ...config, launcherStyle: st.id as any })}
+                        onClick={() => setConfig({ ...config, launcherStyle: st.id as CustomizerConfig['launcherStyle'] })}
                         className={`px-3 py-2.5 rounded-xl border text-xs font-semibold transition text-center ${
                           config.launcherStyle === st.id
                             ? 'bg-[#FFFFE0] border-amber-300 text-slate-900 shadow-xs'
@@ -748,6 +1114,20 @@ export default function CustomizerPage() {
                     ))}
                   </div>
                 </div>
+
+                {/* Button Label for Pill / Side Tab */}
+                {(config.launcherStyle === 'pill' || config.launcherStyle === 'tab') && (
+                  <div className="pt-2 border-t border-slate-100">
+                    <label className="text-xs font-semibold text-slate-700 block mb-1.5">Button Text</label>
+                    <input
+                      type="text"
+                      value={config.launcherText}
+                      placeholder={config.launcherStyle === 'tab' ? 'Need Help?' : 'Ask AI'}
+                      onChange={(e) => setConfig({ ...config, launcherText: e.target.value })}
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-brand-600 font-medium"
+                    />
+                  </div>
+                )}
 
                 {/* Placeholders if Bar */}
                 {config.launcherStyle === 'bar' && (
@@ -768,7 +1148,10 @@ export default function CustomizerPage() {
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' && newPlaceholder.trim()) {
                             e.preventDefault();
-                            setConfig({ ...config, launcherPlaceholders: [...(config.launcherPlaceholders || []), newPlaceholder.trim()] });
+                            setConfig({
+                              ...config,
+                              launcherPlaceholders: [...(config.launcherPlaceholders || []), newPlaceholder.trim()],
+                            });
                             setNewPlaceholder('');
                           }
                         }}
@@ -777,7 +1160,10 @@ export default function CustomizerPage() {
                       <button
                         onClick={() => {
                           if (newPlaceholder.trim()) {
-                            setConfig({ ...config, launcherPlaceholders: [...(config.launcherPlaceholders || []), newPlaceholder.trim()] });
+                            setConfig({
+                              ...config,
+                              launcherPlaceholders: [...(config.launcherPlaceholders || []), newPlaceholder.trim()],
+                            });
                             setNewPlaceholder('');
                           }
                         }}
@@ -806,6 +1192,45 @@ export default function CustomizerPage() {
                         </div>
                       ))}
                     </div>
+
+                    {/* Placeholder Animation Style & Speed */}
+                    <div className="grid grid-cols-2 gap-3 pt-1">
+                      <div>
+                        <label className="text-[11px] font-semibold text-slate-600 block mb-1">Text Effect</label>
+                        <select
+                          value={config.placeholderEffect}
+                          onChange={(e) =>
+                            setConfig({
+                              ...config,
+                              placeholderEffect: e.target.value as CustomizerConfig['placeholderEffect'],
+                            })
+                          }
+                          className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-brand-600"
+                        >
+                          <option value="random">Random Mix</option>
+                          <option value="typewriter">Typewriter</option>
+                          <option value="dissolve">Soft Fade</option>
+                          <option value="vertical-slide">Vertical Slide</option>
+                          <option value="clip">Wipe Reveal</option>
+                          <option value="break">Scatter Letters</option>
+                          <option value="none">No Animation</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-semibold text-slate-600 block mb-1">Change Speed</label>
+                        <select
+                          value={config.placeholderSpeed}
+                          onChange={(e) =>
+                            setConfig({ ...config, placeholderSpeed: parseInt(e.target.value, 10) })
+                          }
+                          className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-brand-600"
+                        >
+                          <option value={2200}>Fast (2.2s)</option>
+                          <option value={3500}>Normal (3.5s)</option>
+                          <option value={5000}>Slow (5s)</option>
+                        </select>
+                      </div>
+                    </div>
                   </div>
                 )}
 
@@ -820,7 +1245,7 @@ export default function CustomizerPage() {
                     ].map((pos) => (
                       <button
                         key={pos.id}
-                        onClick={() => setConfig({ ...config, position: pos.id as any })}
+                        onClick={() => setConfig({ ...config, position: pos.id as CustomizerConfig['position'] })}
                         className={`px-2 py-2 rounded-xl border text-[11px] font-semibold transition text-center ${
                           config.position === pos.id
                             ? 'bg-[#FFFFE0] border-amber-300 text-slate-900 shadow-xs'
@@ -828,6 +1253,33 @@ export default function CustomizerPage() {
                         }`}
                       >
                         {pos.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Launcher Color Style */}
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-2">Launcher Color Style</label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      { id: 'solid', label: 'Solid' },
+                      { id: 'cosmic', label: 'Cosmic' },
+                      { id: 'sunset', label: 'Sunset' },
+                      { id: 'ocean', label: 'Ocean' },
+                      { id: 'rainbow', label: 'Rainbow' },
+                      { id: 'glass', label: 'Glass' },
+                    ].map((th) => (
+                      <button
+                        key={th.id}
+                        onClick={() => setConfig({ ...config, launcherTheme: th.id as CustomizerConfig['launcherTheme'] })}
+                        className={`px-2 py-2 rounded-xl border text-[11px] font-semibold transition text-center ${
+                          config.launcherTheme === th.id
+                            ? 'bg-[#FFFFE0] border-amber-300 text-slate-900 shadow-xs'
+                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        {th.label}
                       </button>
                     ))}
                   </div>
@@ -846,7 +1298,9 @@ export default function CustomizerPage() {
                     ].map((an) => (
                       <button
                         key={an.id}
-                        onClick={() => setConfig({ ...config, launcherAnimation: an.id as any })}
+                        onClick={() =>
+                          setConfig({ ...config, launcherAnimation: an.id as CustomizerConfig['launcherAnimation'] })
+                        }
                         className={`px-2 py-2 rounded-xl border text-[11px] font-semibold transition text-center ${
                           config.launcherAnimation === an.id
                             ? 'bg-[#FFFFE0] border-amber-300 text-slate-900 shadow-xs'
@@ -858,6 +1312,29 @@ export default function CustomizerPage() {
                     ))}
                   </div>
                 </div>
+
+                {/* Extra Visual Effects */}
+                <div className="space-y-2.5 pt-2 border-t border-slate-100">
+                  <label className="text-xs font-semibold text-slate-700 block">Visual Effects</label>
+                  <label className="flex items-center justify-between text-xs text-slate-700 cursor-pointer">
+                    <span>Sparkle Trail</span>
+                    <input
+                      type="checkbox"
+                      checked={config.enableParticleTrail}
+                      onChange={(e) => setConfig({ ...config, enableParticleTrail: e.target.checked })}
+                      className="w-4 h-4 accent-brand-600 rounded cursor-pointer"
+                    />
+                  </label>
+                  <label className="flex items-center justify-between text-xs text-slate-700 cursor-pointer">
+                    <span>Wave Background</span>
+                    <input
+                      type="checkbox"
+                      checked={config.enableLoadingWaves}
+                      onChange={(e) => setConfig({ ...config, enableLoadingWaves: e.target.checked })}
+                      className="w-4 h-4 accent-brand-600 rounded cursor-pointer"
+                    />
+                  </label>
+                </div>
               </div>
             )}
 
@@ -867,7 +1344,7 @@ export default function CustomizerPage() {
                 <div>
                   <label className="text-xs font-semibold text-slate-700 block mb-2">Online Status</label>
                   <div className="grid grid-cols-3 gap-2">
-                    {(['online', 'offline', 'away'] as const).map((st) => (
+                    {(['online', 'away', 'offline'] as const).map((st) => (
                       <button
                         key={st}
                         onClick={() => setConfig({ ...config, onlineStatus: st })}
@@ -924,6 +1401,7 @@ export default function CustomizerPage() {
                     type="text"
                     value={config.botAvatar}
                     onChange={(e) => setConfig({ ...config, botAvatar: e.target.value })}
+                    placeholder="https://example.com/avatar.png"
                     className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-brand-600 font-mono text-[11px]"
                   />
                 </div>
@@ -944,15 +1422,72 @@ export default function CustomizerPage() {
                 </div>
 
                 {config.leadFormEnabled && (
-                  <div>
-                    <label className="text-xs font-semibold text-slate-700 block mb-1.5">Lead Form Card Title</label>
-                    <input
-                      type="text"
-                      value={config.leadFormTitle}
-                      onChange={(e) => setConfig({ ...config, leadFormTitle: e.target.value })}
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-brand-600 font-medium"
-                    />
-                  </div>
+                  <>
+                    <div>
+                      <label className="text-xs font-semibold text-slate-700 block mb-1.5">Lead Form Card Title</label>
+                      <input
+                        type="text"
+                        value={config.leadFormTitle}
+                        onChange={(e) => setConfig({ ...config, leadFormTitle: e.target.value })}
+                        className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-brand-600 font-medium"
+                      />
+                    </div>
+
+                    <div className="space-y-2.5 pt-2 border-t border-slate-100">
+                      <label className="text-xs font-semibold text-slate-700 block">Fields to Ask For</label>
+                      <label className="flex items-center justify-between text-xs text-slate-700 cursor-pointer">
+                        <span>Name</span>
+                        <input
+                          type="checkbox"
+                          checked={config.leadFields.name}
+                          onChange={(e) =>
+                            setConfig({
+                              ...config,
+                              leadFields: { ...config.leadFields, name: e.target.checked },
+                            })
+                          }
+                          className="w-4 h-4 accent-brand-600 rounded cursor-pointer"
+                        />
+                      </label>
+                      <label className="flex items-center justify-between text-xs text-slate-400">
+                        <span>Email (always required)</span>
+                        <input
+                          type="checkbox"
+                          checked
+                          disabled
+                          className="w-4 h-4 accent-brand-600 rounded"
+                        />
+                      </label>
+                      <label className="flex items-center justify-between text-xs text-slate-700 cursor-pointer">
+                        <span>Phone Number</span>
+                        <input
+                          type="checkbox"
+                          checked={config.leadFields.phone}
+                          onChange={(e) =>
+                            setConfig({
+                              ...config,
+                              leadFields: { ...config.leadFields, phone: e.target.checked },
+                            })
+                          }
+                          className="w-4 h-4 accent-brand-600 rounded cursor-pointer"
+                        />
+                      </label>
+                      <label className="flex items-center justify-between text-xs text-slate-700 cursor-pointer">
+                        <span>Company</span>
+                        <input
+                          type="checkbox"
+                          checked={config.leadFields.company}
+                          onChange={(e) =>
+                            setConfig({
+                              ...config,
+                              leadFields: { ...config.leadFields, company: e.target.checked },
+                            })
+                          }
+                          className="w-4 h-4 accent-brand-600 rounded cursor-pointer"
+                        />
+                      </label>
+                    </div>
+                  </>
                 )}
               </div>
             )}

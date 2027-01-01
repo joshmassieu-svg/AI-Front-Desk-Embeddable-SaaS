@@ -428,6 +428,22 @@
       .launcher-bar.launcher-theme-cosmic .bar-submit-btn { background: linear-gradient(135deg, #6366f1, #d946ef) !important; }
       .launcher-bar.launcher-theme-cosmic svg.icon-sparkle { color: #d946ef !important; }
 
+      .launcher-bar.launcher-theme-sunset { border: 1px solid #ec4899 !important; background: #190d14 !important; }
+      .launcher-bar.launcher-theme-sunset .bar-submit-btn { background: linear-gradient(135deg, #f97316, #ec4899) !important; }
+      .launcher-bar.launcher-theme-sunset svg.icon-sparkle { color: #f97316 !important; }
+
+      .launcher-bar.launcher-theme-ocean { border: 1px solid #14b8a6 !important; background: #081720 !important; }
+      .launcher-bar.launcher-theme-ocean .bar-submit-btn { background: linear-gradient(135deg, #14b8a6, #3b82f6) !important; }
+      .launcher-bar.launcher-theme-ocean svg.icon-sparkle { color: #14b8a6 !important; }
+
+      .launcher-bar.launcher-theme-rainbow { border: 1px solid #7f00ff !important; background: #110c1e !important; animation: none !important; }
+      .launcher-bar.launcher-theme-rainbow .bar-submit-btn { background: linear-gradient(120deg, #ff007f, #7f00ff, #00f0ff, #ff007f) !important; background-size: 300% 300% !important; animation: rainbow-gradient 4s ease infinite !important; }
+      .launcher-bar.launcher-theme-rainbow svg.icon-sparkle { color: #00f0ff !important; }
+
+      .launcher-bar.launcher-theme-glass { background: rgba(15, 23, 42, 0.72) !important; border: 1px solid rgba(255, 255, 255, 0.25) !important; }
+      .launcher-bar.launcher-theme-glass input { color: #f8fafc !important; }
+      .launcher-bar.launcher-theme-glass .launcher-placeholder-overlay { color: #cbd5e1 !important; }
+
       .launcher-animation-wrap { display: flex; align-items: center; justify-content: center; }
       .launcher-anim-pulse { animation: launcher-pulse 2s infinite ease-in-out; }
       .launcher-anim-glow { border-radius: 9999px; animation: launcher-glow 2s infinite ease-in-out; }

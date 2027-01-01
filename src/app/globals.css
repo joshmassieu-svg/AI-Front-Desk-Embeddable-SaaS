@@ -90,3 +90,77 @@
   }
 }
 
+/* Widget Customizer Preview Animations */
+.mock-anim-pulse { animation: mockLauncherPulse 2s infinite ease-in-out; }
+.mock-anim-glow { border-radius: 9999px; animation: mockLauncherGlow 2s infinite ease-in-out; }
+.mock-anim-bounce { animation: mockLauncherBounce 2s infinite ease-in-out; }
+.mock-anim-float { animation: mockLauncherFloat 4s infinite ease-in-out; }
+
+@keyframes mockLauncherPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+@keyframes mockLauncherGlow {
+  0%, 100% { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2), 0 0 8px var(--mock-glow-color, rgba(83, 109, 244, 0.35)); }
+  50% { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25), 0 0 22px var(--mock-glow-color, rgba(83, 109, 244, 0.85)); }
+}
+@keyframes mockLauncherBounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+@keyframes mockLauncherFloat {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-4px) rotate(1deg); }
+}
+
+.ph-effect-dissolve-out { animation: mockPhDissolveOut 0.4s forwards ease-in-out; }
+.ph-effect-dissolve-in { animation: mockPhDissolveIn 0.4s forwards ease-in-out; }
+@keyframes mockPhDissolveOut {
+  0% { opacity: 1; filter: blur(0px); transform: scale(1); }
+  100% { opacity: 0; filter: blur(6px); transform: scale(0.95); }
+}
+@keyframes mockPhDissolveIn {
+  0% { opacity: 0; filter: blur(6px); transform: scale(1.05); }
+  100% { opacity: 1; filter: blur(0px); transform: scale(1); }
+}
+
+.ph-effect-clip-out { animation: mockPhClipOut 0.45s forwards ease-in-out; }
+.ph-effect-clip-in { animation: mockPhClipIn 0.45s forwards ease-in-out; }
+@keyframes mockPhClipOut {
+  0% { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); opacity: 1; }
+  100% { clip-path: polygon(100% 0, 100% 0, 100% 100%, 100% 100%); opacity: 0; }
+}
+@keyframes mockPhClipIn {
+  0% { clip-path: polygon(0 0, 0 0, 0 100%, 0 100%); opacity: 0; }
+  100% { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); opacity: 1; }
+}
+
+.ph-effect-slide-out { animation: mockPhSlideOut 0.35s forwards cubic-bezier(0.4, 0, 0.2, 1); }
+.ph-effect-slide-in { animation: mockPhSlideIn 0.35s forwards cubic-bezier(0.4, 0, 0.2, 1); }
+@keyframes mockPhSlideOut {
+  0% { transform: translateY(0); opacity: 1; }
+  100% { transform: translateY(-100%); opacity: 0; }
+}
+@keyframes mockPhSlideIn {
+  0% { transform: translateY(100%); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+
+.mock-rainbow-bg {
+  background: linear-gradient(120deg, #ff007f, #7f00ff, #00f0ff, #ff007f);
+  background-size: 300% 300%;
+  animation: mockRainbowGradient 4s ease infinite;
+}
+@keyframes mockRainbowGradient {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.mock-wave-1 { animation: mockWaveMove 8s linear infinite; }
+.mock-wave-2 { animation: mockWaveMove 4s linear infinite; }
+@keyframes mockWaveMove {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+

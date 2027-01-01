@@ -251,53 +251,62 @@ export function WebsiteProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateWebsite = async (updates: Partial<WebsiteConfig>): Promise<WebsiteConfig | null> => {
+    const targetId = currentSiteId || workplace?.id || 'site_default';
+
+    // Previously this always wrote to `workplaces/{workplace.id}`
+    // regardless of which site was actually being edited — meaning if
+    // you had multiple sites and edited any site other than the default
+    // one, this line would silently overwrite the DEFAULT site's config
+    // with the other site's updates. Now it always targets the exact
+    // site being edited (targetId), matching what the API call below does.
+    let updatedConfig: WebsiteConfig | null = null;
+    if (user) {
+      updatedConfig = await updateWebsiteInFirestore(targetId, updates);
+    }
+
+    // Always POST to API endpoint too so server-side db.ts cache/Firestore
+    // write stays in sync (single collection now, so this and the direct
+    // client write above target the same doc — redundant but harmless,
+    // and keeps working if the client write is ever removed).
+    let apiConfig: WebsiteConfig | null = null;
+    let apiErrorMessage: string | null = null;
     try {
-      const targetId = currentSiteId || workplace?.id || 'site_default';
-
-      // Previously this always wrote to `workplaces/{workplace.id}`
-      // regardless of which site was actually being edited — meaning if
-      // you had multiple sites and edited any site other than the default
-      // one, this line would silently overwrite the DEFAULT site's config
-      // with the other site's updates. Now it always targets the exact
-      // site being edited (targetId), matching what the API call below does.
-      let updatedConfig: WebsiteConfig | null = null;
-      if (user) {
-        updatedConfig = await updateWebsiteInFirestore(targetId, updates);
-      }
-
-      // Always POST to API endpoint too so server-side db.ts cache/Firestore
-      // write stays in sync (single collection now, so this and the direct
-      // client write above target the same doc — redundant but harmless,
-      // and keeps working if the client write is ever removed).
       const res = await fetch('/api/v1/website', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: targetId, ...updates }),
       });
 
-      const resolvedConfig: WebsiteConfig | null = res.ok
-        ? (await res.json())?.website ?? updatedConfig
-        : updatedConfig;
-
-      if (resolvedConfig) {
-        // Update only the edited site within the list — never collapse the
-        // whole `websites` array down to one entry.
-        setWebsites((prev) => {
-          const idx = prev.findIndex((w) => w.id === targetId);
-          if (idx >= 0) {
-            const next = [...prev];
-            next[idx] = resolvedConfig;
-            return next;
-          }
-          return [...prev, resolvedConfig];
-        });
+      if (res.ok) {
+        apiConfig = (await res.json())?.website ?? null;
+      } else {
+        const errBody = await res.json().catch(() => ({}));
+        apiErrorMessage = errBody?.error || `Save failed (HTTP ${res.status})`;
       }
-
-      return resolvedConfig;
-    } catch (err) {
-      console.error('Error updating website config:', err);
+    } catch (err: any) {
+      console.error('Error posting website config to API:', err);
+      apiErrorMessage = err?.message || 'Network error while saving settings.';
     }
-    return null;
+
+    const resolvedConfig: WebsiteConfig | null = apiConfig ?? updatedConfig;
+
+    if (!resolvedConfig) {
+      throw new Error(apiErrorMessage || 'Could not save your changes. Please try again.');
+    }
+
+    // Update only the edited site within the list — never collapse the
+    // whole `websites` array down to one entry.
+    setWebsites((prev) => {
+      const idx = prev.findIndex((w) => w.id === targetId);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = resolvedConfig;
+        return next;
+      }
+      return [...prev, resolvedConfig];
+    });
+
+    return resolvedConfig;
   };
 
   const completeOnboarding = async (name: string, domain: string): Promise<WebsiteConfig | null> => {
